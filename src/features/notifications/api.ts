@@ -1,0 +1,123 @@
+import {apiClient} from '@/core/api/client';
+import type {QueryParams} from '@/shared/communication';
+import type {
+  MarkAllReadResponse,
+  ParentNotificationListResponse,
+  ParentNotificationRecord,
+  TeacherNotificationListResponse,
+  TeacherNotificationRecord,
+  UnreadCountResponse,
+} from './types';
+
+/**
+ * Parent + teacher notification inbox endpoints. Every call is scoped by the
+ * authenticated account; the client never sends a user, school or child id.
+ */
+
+// Parent inbox --------------------------------------------------------------
+
+export async function getParentNotifications(
+  params: QueryParams,
+): Promise<ParentNotificationListResponse> {
+  const {data} = await apiClient.get<ParentNotificationListResponse>(
+    '/parent/notifications',
+    {params},
+  );
+  return data;
+}
+
+export async function getParentNotificationDetail(
+  notificationId: number,
+): Promise<ParentNotificationRecord> {
+  const {data} = await apiClient.get<ParentNotificationRecord>(
+    `/parent/notifications/${notificationId}`,
+  );
+  return data;
+}
+
+export async function getParentUnreadCount(): Promise<UnreadCountResponse> {
+  const {data} = await apiClient.get<UnreadCountResponse>(
+    '/parent/notifications/unread-count',
+  );
+  return data;
+}
+
+export async function markParentNotificationRead(
+  notificationId: number,
+): Promise<ParentNotificationRecord> {
+  const {data} = await apiClient.patch<ParentNotificationRecord>(
+    `/parent/notifications/${notificationId}/read`,
+  );
+  return data;
+}
+
+export async function markParentNotificationUnread(
+  notificationId: number,
+): Promise<ParentNotificationRecord> {
+  const {data} = await apiClient.patch<ParentNotificationRecord>(
+    `/parent/notifications/${notificationId}/unread`,
+  );
+  return data;
+}
+
+export async function markAllParentNotificationsRead(): Promise<MarkAllReadResponse> {
+  const {data} = await apiClient.patch<MarkAllReadResponse>(
+    '/parent/notifications/read-all',
+    null,
+  );
+  return data;
+}
+
+// Teacher inbox -------------------------------------------------------------
+
+export async function getTeacherNotifications(
+  params: QueryParams,
+): Promise<TeacherNotificationListResponse> {
+  const {data} = await apiClient.get<TeacherNotificationListResponse>(
+    '/teacher-notifications',
+    {params},
+  );
+  return data;
+}
+
+export async function getTeacherNotificationDetail(
+  notificationId: number,
+): Promise<TeacherNotificationRecord> {
+  const {data} = await apiClient.get<TeacherNotificationRecord>(
+    `/teacher-notifications/${notificationId}`,
+  );
+  return data;
+}
+
+export async function getTeacherUnreadCount(): Promise<UnreadCountResponse> {
+  const {data} = await apiClient.get<UnreadCountResponse>(
+    '/teacher-notifications/unread-count',
+  );
+  return data;
+}
+
+export async function markTeacherNotificationRead(
+  notificationId: number,
+): Promise<TeacherNotificationRecord> {
+  const {data} = await apiClient.patch<TeacherNotificationRecord>(
+    `/teacher-notifications/${notificationId}/read`,
+  );
+  return data;
+}
+
+export async function markTeacherNotificationUnread(
+  notificationId: number,
+): Promise<TeacherNotificationRecord> {
+  const {data} = await apiClient.patch<TeacherNotificationRecord>(
+    `/teacher-notifications/${notificationId}/unread`,
+  );
+  return data;
+}
+
+export async function markAllTeacherNotificationsRead(): Promise<MarkAllReadResponse> {
+  const {data} = await apiClient.patch<MarkAllReadResponse>(
+    '/teacher-notifications/read-all',
+    null,
+  );
+  return data;
+}

@@ -1,0 +1,158 @@
+# Feature Parity Matrix (web → Android)
+
+Source of truth in code: `src/app/navigation/portalRegistry.ts`, which mirrors
+the web routes in `schoolers_frontend/src/App.jsx`. A module appears in
+Android navigation only when its `status` is `implemented`, the signed-in role
+is allowed and its feature gates are satisfied. Everything else below is
+`planned` — no placeholder screens or dead links exist.
+
+**Last updated:** end of Phase 4 (drawer navigation, My Profile, parent
+announcements, parent/teacher notifications). Module detail:
+`docs/portal-modules.md`.
+
+## Foundation status
+
+| Capability | Web reference | Android status | Notes |
+|---|---|---|---|
+| Sign in (username/email + password) | `pages/Login.jsx` | Implemented | React Hook Form + Zod, API error banner, password visibility toggle |
+| Forgot password / OTP / reset | `pages/Login.jsx` | Implemented | 3-step flow, resend OTP, privacy-preserving messaging, stale-response guards |
+| Session restore / refresh / sign out | `context/AuthContext.jsx`, `api/client.js` | Implemented | Keystore tokens, 30s pre-refresh, single-flight refresh, 401 retry once, `/auth/me` retry banner |
+| Public website | `pages/PublicWebsite.jsx` | Not planned yet | No public marketing site module in the portal registry |
+| User profile / change password | `pages/UserProfile.jsx` → `pages/profile/ProfileWorkspace.jsx` | Implemented (Phase 4) | `ProfileScreen` for all roles: summary/personal/contact/role/children/security cards, edit + change-password sheets. Avatar upload and Documents card deferred |
+| Notifications / push | web in-app notifications | Implemented (Phase 4, in-app) | Parent + teacher inboxes with list/search/filter/pagination, detail sheet, read toggles, mark-all. No push: backend has no FCM/device-token infrastructure |
+
+## Role → portal mapping
+
+| Role | Portal | Home title | Phase 3 Android home |
+|---|---|---|---|
+| `parent` | parent | Home | Account overview (real `/auth/me` identity) |
+| `teacher` | teacher | Dashboard | Account overview + teacher-safe features/marking system |
+| `staff` | staff | Broadcast | Account overview |
+| `admin` | admin | Dashboard | Account overview |
+| `subadmin` | admin | Dashboard | Account overview |
+| `pilot` | pilot | Vehicle Status | Account overview |
+| `master` | master | Schools | Account overview |
+| `submaster` | master | Schools | Account overview |
+
+`PortalHomeScreen` is deliberately role-agnostic for now: it shows only real
+signed-in identity, school branding, role badge and server-provided features.
+Module-specific home screens replace/extend it as modules ship. Phase 4 adds
+dedicated screens for My Profile (all roles), Parent Announcements, and Parent/
+Teacher Notifications — all reachable from the drawer in `PortalShell`.
+
+## Parent portal (home: Home)
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Vehicle Status (`vehicle-status`) | `/parent/vehicle-status` | — | planned |
+| Trip History (`trips`) | `/parent/trips` | — | planned |
+| Attendance (`attendance`) | `/parent/attendance` | — | planned |
+| Timetable (`timetable`) | `/parent/timetable` | — | planned |
+| Marks (`marks`) | `/parent/marks` | — | planned |
+| Report Card (`report`) | `/parent/report` | — | planned |
+| Exam Schedule (`exams`) | `/parent/exams` | — | planned |
+| Performance (`performance`) | `/parent/performance` | — | planned |
+| Leave (`leave`) | `/parent/leave` | — | planned |
+| Barter (`barter`) | `/parent/barter` | — | planned |
+| Gallery (`gallery`) | `/parent/gallery` | — | planned |
+| Communication (`communication`) | `/parent/communication` | — | planned |
+| Announcements (`announcements`) | `/parent/announcements` | — | implemented (Phase 4) |
+| Notifications (`notifications`) | `/parent/notifications` | — | implemented (Phase 4) |
+| Notification Preferences (`notification-preferences`) | `/parent/notification-preferences` | — | planned |
+
+## Teacher portal (home: Dashboard)
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Workspace (`workspace`) | `/teacher/workspace` | — | planned |
+| Classes (`classes`) | `/teacher/classes` | — | planned |
+| Student Directory (`students`) | `/teacher/students` | — | planned |
+| Attendance (`attendance`) | `/teacher/academics/attendance` | — | planned |
+| Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | planned |
+| Timetable (`timetable`) | `/teacher/timetable` | — | planned |
+| Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | planned |
+| Communication (`communication`) | `/teacher/communication` | — | planned |
+| Gallery (`gallery`) | `/teacher/gallery` | — | planned |
+| Resources (`resources`) | `/teacher/resources` | — | planned |
+| My Reports (`reports`) | `/teacher/reports` | — | planned |
+| Notifications (`notifications`) | `/teacher/notifications` | — | implemented (Phase 4) |
+
+## Staff portal (home: Broadcast)
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Gallery (`gallery`) | `/staff/gallery` | — | planned |
+| Report (`report`) | `/staff/report` | — | planned |
+| My Profile (`profile`) | `/staff/profile` | — | implemented (Phase 4) |
+
+## Admin portal (home: Dashboard) — School Admin + Sub Admin
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Classes (`classes`) | `/admin/classes` | — | planned |
+| Attendance (`attendance`) | `/admin/attendance` | — | planned |
+| Timetable (`timetable`) | `/admin/timetable` | — | planned |
+| Holidays (`holidays`) | `/admin/holidays` | — | planned |
+| Subjects (`subjects`) | `/admin/subjects` | — | planned |
+| Gallery (`gallery`) | `/admin/gallery` | — | planned |
+| Broadcast (`broadcast`) | `/admin/broadcast` | — | planned |
+| Students (`students`) | `/admin/students` | — | planned |
+| Staff (`staff`) | `/admin/staff` | — | planned |
+| Routes (`routes`) | `/admin/routes` | `route_enabled` | planned |
+| Vehicle Monitoring (`vehicle-monitoring`) | `/admin/vehicle-monitoring` | `route_enabled` | planned |
+| Trip History (`trips`) | `/admin/trips` | `route_enabled` | planned |
+| Leave (`leave`) | `/admin/leave` | — | planned |
+| Website Builder (`build-your-site`) | `/admin/build-your-site` | `website_enabled` | planned |
+| Notifications (`notifications`) | `/admin/notifications` | — | planned |
+| Accounts (`accounts`) | `/admin/accounts` | `fees_enabled` **or** `salary_enabled` | planned |
+| Reports (`reports`) | `/admin/reports` | — | planned |
+| Support (`support`) | `/admin/support` | — | planned |
+| Academic Calendar (`academic-calendar`) | `/admin/academic-calendar` | `examinations_enabled` | planned |
+| Exam Settings (`exam-settings`) | `/admin/exam-settings` | `examinations_enabled` | planned |
+| Examinations (`examinations`) | `/admin/examinations` | `examinations_enabled` | planned |
+| Marks Entry (`marks-entry`) | `/admin/marks-entry` | `examinations_enabled` | planned |
+| Promotion (`promotion`) | `/admin/promotion` | `examinations_enabled` | planned |
+| Exam Results (`exam-results`) | `/admin/exam-results` | `examinations_enabled` | planned |
+| My Profile (`profile`) | `/admin/profile` | — | implemented (Phase 4) |
+
+Admin feature flags come from `GET /schools/{id}/features` (wired in the
+admin phase; `/auth/me` does not carry the full admin feature set). Until then
+feature-gated admin modules fail closed.
+
+## Pilot portal (home: Vehicle Status)
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Broadcast (`broadcast`) | `/pilot/broadcast` | — | planned |
+| Leave (`leave`) | `/pilot/leave` | — | planned |
+| Trips (`trips`) | `/pilot/trips` | — | planned |
+| Report (`report`) | `/pilot/report` | — | planned |
+| My Profile (`profile`) | `/pilot/profile` | — | implemented (Phase 4) |
+
+## Master portal (home: Schools) — Master Admin + Sub-Master
+
+| Module | Web route | Gate | Android status |
+|---|---|---|---|
+| Billing (`billing`) | `/master/billing` | — | planned |
+| System Health (`system-health`) | `/master/system-health` | — | planned |
+| Support (`support`) | `/master/support` | — | planned |
+| Accounts (`accounts`) | `/master/accounts` | excluded for `submaster` | planned |
+| My Profile (`profile`) | `/master/profile` | — | implemented (Phase 4) |
+
+## Updating parity
+
+1. Build the module under `src/features/<module>/` against the real backend
+   contracts with tests.
+2. Register its screen in `PortalNavigator` and flip the module entry in
+   `portalRegistry.ts` from `'planned'` to `'implemented'`.
+3. Update the matching row(s) here and in any module-specific docs.
+4. Feature-gated modules must still fail closed when the flag is missing or
+   false; backend RBAC remains the final authority regardless of UI state.
+
+## Constraints to keep in mind
+
+- There is no `student` role and no backend logout endpoint.
+- No push/FCM infrastructure exists on the backend yet; notifications are
+  in-app only.
+- Gallery, attendance, marks, etc. must be implemented as native React Native
+  modules using the existing API gateway — no WebView wrapping of the web app.

@@ -1,0 +1,69 @@
+# Schoolers Android
+
+Native Android application for the Schoolers school-management platform, built
+with **React Native 0.89 + TypeScript**. Functionality, API contracts,
+permissions and branding mirror the existing Schoolers web frontend and
+FastAPI backend.
+
+## Status
+
+- **Phase 1** — read-only audit of the existing frontend/backend: complete.
+- **Phase 2** — project setup: React Native TypeScript scaffold, project
+  structure, environment configuration, Jest/ESLint/TypeScript tooling,
+  release-signing configuration, baseline docs: complete.
+- **Phase 3** — project foundation: design system, API layer, secure
+  auth/session, role-based startup and navigation, login, forgot/reset
+  password, account-overview portal home: **complete, awaiting review**.
+- **Phase 4** — portal drawer navigation + My Profile (all roles) + Parent
+  Announcements + Parent & Teacher Notifications: **complete, awaiting review**.
+  See `docs/portal-modules.md`.
+- **Phase 5+** — remaining role portal modules (attendance, marks, fees,
+  routes, classes, …): pending. Every module is tracked as `planned` in
+  `docs/feature-parity.md` until its native screen is implemented.
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env       # set API_BASE_URL (emulator: http://10.0.2.2:8000/api/v1)
+npm start                  # Metro
+npm run android            # debug build & install
+```
+
+Requires JDK 17/21 and the Android SDK (API 37, build-tools 37.0.0) for native
+Android builds. See `docs/development-setup.md`.
+
+## Scripts
+
+| Script | Purpose |
+|---|---|
+| `npm start` | Start Metro |
+| `npm run android` | Build & run debug app |
+| `npm run typecheck` | TypeScript type check |
+| `npm run lint` | ESLint |
+| `npm test` | Jest tests |
+| `npm run test:coverage` | Jest with coverage |
+| `npm run android:debug` | Debug APK |
+| `npm run android:release` | Release APK |
+| `npm run android:bundle` | Release AAB |
+| `npm run android:clean` | Clean Gradle build |
+
+## Documentation
+
+- `docs/architecture.md` — technology, layers and integration principles
+- `docs/project-structure.md` — folder layout and conventions
+- `docs/development-setup.md` — prerequisites, build, signing and test setup
+- `docs/environment-configuration.md` — `.env` variables and environments
+- `docs/authentication-and-session.md` — secure auth, token refresh, roles and feature gates
+- `docs/design-system.md` — theme tokens and the shared `Schoolers*` components
+- `docs/portal-modules.md` — Phase 4 portal modules (drawer navigation, My Profile, announcements, notifications)
+- `docs/feature-parity.md` — web → Android module parity matrix
+
+## Security rules
+
+- Tokens live only in Android Keystore-backed storage (`react-native-keychain`);
+  AsyncStorage caches identity data only, never tokens.
+- No credentials or signing secrets in Git or source code.
+- Production API base URL must be HTTPS; the app refuses to start otherwise.
+- Backend RBAC and school-level isolation remain authoritative; navigation
+  visibility and feature gates are UX only, never a security boundary.

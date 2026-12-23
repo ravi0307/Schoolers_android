@@ -1,0 +1,111 @@
+import React, {useCallback} from 'react';
+import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {useAuth} from '@/app/providers/AuthProvider';
+import {ParentAnnouncementsScreen} from '@/features/announcements';
+import {
+  ParentNotificationsScreen,
+  TeacherNotificationsScreen,
+} from '@/features/notifications';
+import {PortalHomeScreen} from '@/features/portal/PortalHomeScreen';
+import {ProfileScreen} from '@/features/profile';
+import {ParentAttendanceScreen} from '@/features/attendance';
+import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
+import {AdminAttendanceScreen} from '@/features/attendance/screens/AdminAttendanceScreen';
+import {useTheme} from '@/design-system';
+import {PortalShell} from './PortalShell';
+import {getPortalForRole, type PortalDefinition} from './portalRegistry';
+import type {PortalStackParamList} from './types';
+
+const Stack = createNativeStackNavigator<PortalStackParamList>();
+
+interface PortalLayoutProps {
+  children: React.ReactNode;
+  route: {name: keyof PortalStackParamList};
+  navigation: {navigate: (name: keyof PortalStackParamList) => void};
+}
+
+function PortalStack({
+  portal,
+}: {
+  portal: PortalDefinition;
+}): React.JSX.Element {
+  const {colors} = useTheme();
+
+  // Stable layout reference: the shell renders the portal chrome around
+  // every screen in this stack without remounting on navigation changes.
+  const screenLayout = useCallback(
+    ({children, route, navigation}: PortalLayoutProps) => (
+      <PortalShell
+        portal={portal}
+        activeRoute={route.name}
+        onPressHome={() => navigation.navigate('PortalHome')}
+        onSelectModule={module => {
+          if (module.screen) {
+            navigation.navigate(module.screen);
+          }
+        }}>
+        {children}
+      </PortalShell>
+    ),
+    [portal],
+  );
+
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        contentStyle: {backgroundColor: colors.surface},
+      }}
+      screenLayout={screenLayout}>
+      <Stack.Screen name="PortalHome" component={PortalHomeScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
+      {portal.key === 'parent' ? (
+        <>
+          <Stack.Screen
+            name="Announcements"
+            component={ParentAnnouncementsScreen}
+          />
+          <Stack.Screen
+            name="Notifications"
+            component={ParentNotificationsScreen}
+          />
+          <Stack.Screen
+            name="ParentAttendance"
+            component={ParentAttendanceScreen}
+          />
+        </>
+      ) : null}
+      {portal.key === 'teacher' ? (
+        <>
+          <Stack.Screen
+            name="Notifications"
+            component={TeacherNotificationsScreen}
+          />
+          <Stack.Screen
+            name="TeacherAttendance"
+            component={TeacherAttendanceScreen}
+          />
+        </>
+      ) : null}
+      {portal.key === 'admin' ? (
+        <Stack.Screen
+          name="AdminAttendance"
+          component={AdminAttendanceScreen}
+        />
+      ) : null}
+    </Stack.Navigator>
+  );
+}
+
+/**
+ * Authenticated portal navigation. The role's portal definition decides the
+ * home title and which modules are exposed. `screenLayout` keeps the shared
+ * header/drawer around every screen in the stack.
+ */
+export function PortalNavigator(): React.JSX.Element | null {
+  const {user} = useAuth();
+  if (!user) {
+    return null;
+  }
+  return <PortalStack portal={getPortalForRole(user.role)} />;
+}
