@@ -7,6 +7,9 @@ Parent Announcements + Parent & Teacher Notifications.
 > admin/sub-admin and appears in the drawer for those roles. See
 > `docs/attendance.md` for the full module documentation; the Phase 4 notes
 > below remain accurate for the modules they cover.
+>
+> **Phase 6 update:** Parent Leave is now implemented (`ParentLeave` screen)
+> and appears in the parent drawer. See `docs/leave.md`.
 
 ## Navigation & drawer
 
@@ -16,7 +19,7 @@ drawer lists only modules from `portalRegistry.ts` whose `status ===
 
 | Role | Drawer entries (implemented) |
 |---|---|
-| `parent` | Home, **Announcements**, **Notifications**, **Attendance** (Phase 5), **My Profile**, Sign out |
+| `parent` | Home, **Announcements**, **Notifications**, **Attendance** (Phase 5), **Leave** (Phase 6), **My Profile**, Sign out |
 | `teacher` | Home (Dashboard), **Notifications**, **Attendance** (Phase 5), **My Profile**, Sign out |
 | `staff` | Home (Broadcast), **My Profile**, Sign out |
 | `admin` / `subadmin` | Home (Dashboard), **Attendance** (Phase 5, staff), **My Profile**, Sign out |

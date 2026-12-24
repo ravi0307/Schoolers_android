@@ -6,8 +6,9 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 5 (parent/teacher/admin attendance). Module
-detail: `docs/portal-modules.md` (Phases 4) and `docs/attendance.md` (Phase 5).
+**Last updated:** end of Phase 6 (parent leave). Module detail:
+`docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5) and
+`docs/leave.md` (Phase 6).
 
 ## Foundation status
 
@@ -42,6 +43,8 @@ and history), teacher (class-teacher marking workflow with corrections) and
 admin / sub-admin (staff attendance) — all reachable from the drawer in
 `PortalShell`. See `docs/attendance.md` for behaviour and deferred items
 (parent PDF export is web-only; admin attendance is staff attendance only).
+Phase 6 adds Parent Leave (history, details, activity, calendar and apply for
+leave) for the parent portal; see `docs/leave.md` (attachment upload deferred).
 
 ## Parent portal (home: Home)
 
@@ -55,7 +58,7 @@ admin / sub-admin (staff attendance) — all reachable from the drawer in
 | Report Card (`report`) | `/parent/report` | — | planned |
 | Exam Schedule (`exams`) | `/parent/exams` | — | planned |
 | Performance (`performance`) | `/parent/performance` | — | planned |
-| Leave (`leave`) | `/parent/leave` | — | planned |
+| Leave (`leave`) | `/parent/leave` | — | implemented (Phase 6) |
 | Barter (`barter`) | `/parent/barter` | — | planned |
 | Gallery (`gallery`) | `/parent/gallery` | — | planned |
 | Communication (`communication`) | `/parent/communication` | — | planned |

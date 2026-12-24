@@ -98,7 +98,7 @@ describe('role-based portal registry', () => {
       examinations_enabled: true,
     };
     const expectedModules: Record<(typeof USER_ROLES)[number], string[]> = {
-      parent: ['attendance', 'announcements', 'notifications', 'profile'],
+      parent: ['attendance', 'leave', 'announcements', 'notifications', 'profile'],
       teacher: ['attendance', 'notifications', 'profile'],
       staff: ['profile'],
       admin: ['attendance', 'profile'],
@@ -139,6 +139,7 @@ describe('role-based portal registry', () => {
     expect(moduleFor('parent', 'notifications')?.screen).toBe('Notifications');
     expect(moduleFor('parent', 'profile')?.screen).toBe('Profile');
     expect(moduleFor('parent', 'attendance')?.screen).toBe('ParentAttendance');
+    expect(moduleFor('parent', 'leave')?.screen).toBe('ParentLeave');
     expect(moduleFor('teacher', 'notifications')?.screen).toBe('Notifications');
     expect(moduleFor('teacher', 'profile')?.screen).toBe('Profile');
     expect(moduleFor('teacher', 'attendance')?.screen).toBe('TeacherAttendance');

@@ -9,6 +9,7 @@ import {
 import {PortalHomeScreen} from '@/features/portal/PortalHomeScreen';
 import {ProfileScreen} from '@/features/profile';
 import {ParentAttendanceScreen} from '@/features/attendance';
+import {ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
 import {AdminAttendanceScreen} from '@/features/attendance/screens/AdminAttendanceScreen';
 import {useTheme} from '@/design-system';
@@ -73,6 +74,7 @@ function PortalStack({
             name="ParentAttendance"
             component={ParentAttendanceScreen}
           />
+          <Stack.Screen name="ParentLeave" component={ParentLeaveScreen} />
         </>
       ) : null}
       {portal.key === 'teacher' ? (
