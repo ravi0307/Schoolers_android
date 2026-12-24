@@ -101,8 +101,8 @@ describe('role-based portal registry', () => {
       parent: ['attendance', 'leave', 'announcements', 'notifications', 'profile'],
       teacher: ['attendance', 'notifications', 'profile'],
       staff: ['profile'],
-      admin: ['attendance', 'profile'],
-      subadmin: ['attendance', 'profile'],
+      admin: ['attendance', 'leave', 'profile'],
+      subadmin: ['attendance', 'leave', 'profile'],
       pilot: ['profile'],
       master: ['profile'],
       submaster: ['profile'],
@@ -144,6 +144,7 @@ describe('role-based portal registry', () => {
     expect(moduleFor('teacher', 'profile')?.screen).toBe('Profile');
     expect(moduleFor('teacher', 'attendance')?.screen).toBe('TeacherAttendance');
     expect(moduleFor('admin', 'attendance')?.screen).toBe('AdminAttendance');
+    expect(moduleFor('admin', 'leave')?.screen).toBe('AdminLeave');
     expect(moduleFor('teacher', 'students')?.status).toBe('planned');
     expect(moduleFor('parent', 'notification-preferences')?.status).toBe(
       'planned',

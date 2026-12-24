@@ -21,7 +21,10 @@ FastAPI backend.
   awaiting review**. See `docs/attendance.md`.
 - **Phase 6** — parent leave (history, details, activity, calendar and apply):
   **complete, awaiting review**. See `docs/leave.md`.
-- **Phase 7+** — remaining role portal modules (marks, fees, routes, classes,
+- **Phase 7** — admin leave review queue (summaries, filters, pending/history
+  pagination, approve/reject with required remark, details): **complete,
+  awaiting review**. See `docs/leave.md`.
+- **Phase 8+** — remaining role portal modules (marks, fees, routes, classes,
   …): pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
 
@@ -62,7 +65,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/design-system.md` — theme tokens and the shared `Schoolers*` components
 - `docs/portal-modules.md` — Phase 4 portal modules (drawer navigation, My Profile, announcements, notifications)
 - `docs/attendance.md` — Phase 5 attendance module (parent, teacher, admin staff)
-- `docs/leave.md` — Phase 6 parent leave module
+- `docs/leave.md` — Phase 6 parent leave and Phase 7 admin leave modules
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

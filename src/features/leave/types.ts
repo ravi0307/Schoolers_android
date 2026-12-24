@@ -37,6 +37,8 @@ export interface LeaveRequestReview {
   remark?: string | null;
 }
 
+export type LeaveDecisionAction = 'Approved' | 'Rejected';
+
 export interface ParentChild {
   student_id: number;
   school_id: number;

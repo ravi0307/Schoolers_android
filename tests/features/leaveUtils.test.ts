@@ -1,5 +1,8 @@
 import {
+  DEFAULT_ADMIN_LEAVE_FILTERS,
   MAX_REASON,
+  adminActiveFilterCount,
+  adminLeaveCounts,
   buildLeaveActivity,
   buildLeaveCalendarMap,
   buildMonthCells,
@@ -10,6 +13,7 @@ import {
   dayLabel,
   displayRequestId,
   eachDateIso,
+  filterAdminLeaves,
   formatDays,
   holidaySet,
   leaveBelongsToChild,
@@ -17,9 +21,12 @@ import {
   leaveDaysInYear,
   leaveInYear,
   leaveRangeSummary,
+  leaveRequesterTone,
   leaveStatusTone,
   leaveTypeLabel,
   leaveTypeTone,
+  splitAdminLeaves,
+  validateDecisionRemark,
   validateLeaveDraft,
   yearOptionsFrom,
 } from '@/features/leave/utils';
@@ -435,5 +442,139 @@ describe('validateLeaveDraft', () => {
       leaves: [leave({student_id: 8, requester_name: 'Ravi Rao'})],
     });
     expect(otherChild.duplicate).toBeNull();
+  });
+});
+
+describe('admin leave queue helpers', () => {
+  const pendingTeacher = leave({
+    leave_id: 1,
+    requester_type: 'Teacher',
+    requester_name: 'Neha Shah',
+    student_id: null,
+    status: 'Pending',
+    from_date: '2026-03-10',
+    to_date: '2026-03-12',
+    created_at: '2026-03-12T10:00:00',
+  });
+  const rejectedStudent = leave({
+    leave_id: 2,
+    requester_type: 'Student',
+    requester_name: 'Asha Rao',
+    status: 'Rejected',
+    from_date: '2026-03-05',
+    to_date: '2026-03-08',
+    created_at: null,
+  });
+  const approvedStaff = leave({
+    leave_id: 3,
+    requester_type: 'Staff',
+    requester_name: 'Ravi Kumar',
+    student_id: null,
+    status: 'Approved',
+    from_date: '2026-03-08',
+    to_date: '2026-03-10',
+    created_at: '2026-03-10T10:00:00',
+  });
+  const leaves = [pendingTeacher, rejectedStudent, approvedStaff];
+
+  it('filters by applicant, role, status and start/end date bounds', () => {
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        search: ' NEHA ',
+      }).map(item => item.leave_id),
+    ).toEqual([1]);
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        role: 'Student',
+      }).map(item => item.leave_id),
+    ).toEqual([2]);
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        status: 'Approved',
+      }).map(item => item.leave_id),
+    ).toEqual([3]);
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        fromDate: '2026-03-08',
+      }).map(item => item.leave_id),
+    ).toEqual([1, 3]);
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        toDate: '2026-03-10',
+      }).map(item => item.leave_id),
+    ).toEqual([3, 2]);
+    expect(
+      filterAdminLeaves(leaves, {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        fromDate: '2026-03-08',
+        toDate: '2026-03-10',
+      }).map(item => item.leave_id),
+    ).toEqual([3]);
+  });
+
+  it('sorts newest or oldest with missing/invalid timestamps last', () => {
+    const invalidDate = leave({
+      leave_id: 4,
+      created_at: 'not-a-date',
+    });
+    expect(
+      filterAdminLeaves([...leaves, invalidDate], {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        sort: 'newest',
+      }).map(item => item.leave_id),
+    ).toEqual([1, 3, 2, 4]);
+    expect(
+      filterAdminLeaves([...leaves, invalidDate], {
+        ...DEFAULT_ADMIN_LEAVE_FILTERS,
+        sort: 'oldest',
+      }).map(item => item.leave_id),
+    ).toEqual([2, 4, 3, 1]);
+  });
+
+  it('computes counts and splits pending from reviewed history', () => {
+    const cancelled = leave({
+      leave_id: 5,
+      status: 'Cancelled',
+      requester_type: 'Pilot',
+      requester_name: 'Pilot One',
+    });
+    const all = [...leaves, cancelled];
+    expect(adminLeaveCounts(all)).toEqual({
+      pending: 1,
+      approved: 1,
+      rejected: 1,
+      total: 4,
+    });
+    const split = splitAdminLeaves(all);
+    expect(split.pending.map(item => item.leave_id)).toEqual([1]);
+    expect(split.history.map(item => item.leave_id)).toEqual([2, 3, 5]);
+  });
+
+  it('counts active filters, maps requester tones and validates remarks', () => {
+    expect(adminActiveFilterCount(DEFAULT_ADMIN_LEAVE_FILTERS)).toBe(0);
+    expect(
+      adminActiveFilterCount({
+        search: 'neha',
+        role: 'Teacher',
+        status: 'Pending',
+        fromDate: '2026-03-01',
+        toDate: '2026-03-31',
+        sort: 'oldest',
+      }),
+    ).toBe(5);
+    expect(leaveRequesterTone('Teacher')).toBe('primary');
+    expect(leaveRequesterTone('Student')).toBe('success');
+    expect(leaveRequesterTone('Staff')).toBe('info');
+    expect(leaveRequesterTone('Pilot')).toBe('warning');
+    expect(leaveRequesterTone('Other')).toBe('neutral');
+    expect(validateDecisionRemark('   ')).toBe(
+      'Remarks are required before submitting.',
+    );
+    expect(validateDecisionRemark('Approved.')).toBeNull();
   });
 });

@@ -18,6 +18,7 @@ export type PortalStackParamList = {
   ParentLeave: undefined;
   TeacherAttendance: undefined;
   AdminAttendance: undefined;
+  AdminLeave: undefined;
 };
 
 /** Native screens reachable from the portal drawer (home is separate). */

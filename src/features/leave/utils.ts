@@ -420,3 +420,145 @@ export function leaveRangeSummary(
 export function formatLeaveTimestamp(value: string | null | undefined): string {
   return value ? formatDateTime(value) : '—';
 }
+
+/** Admin leave queue — mirrors the web `/admin/leave` filters and defaults. */
+
+export const ADMIN_LEAVE_ROLES = [
+  'Teacher',
+  'Staff',
+  'Student',
+  'Pilot',
+] as const;
+
+export const ADMIN_LEAVE_ROLE_OPTIONS = [
+  {value: 'all', label: 'All roles'},
+  ...ADMIN_LEAVE_ROLES.map(role => ({value: role, label: role})),
+];
+
+export const ADMIN_LEAVE_STATUS_OPTIONS = [
+  {value: 'all', label: 'All statuses'},
+  {value: 'Pending', label: 'Pending'},
+  {value: 'Approved', label: 'Approved'},
+  {value: 'Rejected', label: 'Rejected'},
+];
+
+export const ADMIN_LEAVE_SORT_OPTIONS = [
+  {value: 'newest', label: 'Newest first'},
+  {value: 'oldest', label: 'Oldest first'},
+];
+
+export type AdminLeaveSort = 'newest' | 'oldest';
+
+export interface AdminLeaveFilters {
+  search: string;
+  role: string;
+  status: string;
+  fromDate: string; // YYYY-MM-DD
+  toDate: string; // YYYY-MM-DD
+  sort: AdminLeaveSort;
+}
+
+export const DEFAULT_ADMIN_LEAVE_FILTERS: AdminLeaveFilters = {
+  search: '',
+  role: 'all',
+  status: 'all',
+  fromDate: '',
+  toDate: '',
+  sort: 'newest',
+};
+
+function createdAtTime(leave: LeaveRequest): number {
+  if (!leave.created_at) return 0;
+  const time = new Date(leave.created_at).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
+/**
+ * Filter semantics match the web admin page: search matches applicant name;
+ * `fromDate` keeps requests starting on/after it; `toDate` keeps requests
+ * ending on/before it; role/status are exact matches.
+ */
+export function filterAdminLeaves(
+  leaves: LeaveRequest[],
+  filters: AdminLeaveFilters,
+): LeaveRequest[] {
+  const query = filters.search.trim().toLowerCase();
+  const filtered = leaves.filter(leave => {
+    if (
+      query &&
+      !String(leave.requester_name || '')
+        .toLowerCase()
+        .includes(query)
+    ) {
+      return false;
+    }
+    if (filters.role !== 'all' && leave.requester_type !== filters.role) {
+      return false;
+    }
+    if (filters.status !== 'all' && leave.status !== filters.status) {
+      return false;
+    }
+    if (filters.fromDate && leave.from_date < filters.fromDate) return false;
+    if (filters.toDate && leave.to_date > filters.toDate) return false;
+    return true;
+  });
+  return filtered.sort((left, right) => {
+    const diff = createdAtTime(left) - createdAtTime(right);
+    return filters.sort === 'oldest' ? diff : -diff;
+  });
+}
+
+export interface AdminLeaveCounts {
+  pending: number;
+  approved: number;
+  rejected: number;
+  total: number;
+}
+
+export function adminLeaveCounts(leaves: LeaveRequest[]): AdminLeaveCounts {
+  let pending = 0;
+  let approved = 0;
+  let rejected = 0;
+  for (const leave of leaves) {
+    if (leave.status === 'Pending') pending += 1;
+    else if (leave.status === 'Approved') approved += 1;
+    else if (leave.status === 'Rejected') rejected += 1;
+  }
+  return {pending, approved, rejected, total: leaves.length};
+}
+
+/** Web parity: Pending is its own queue; everything else is history. */
+export function splitAdminLeaves(leaves: LeaveRequest[]): {
+  pending: LeaveRequest[];
+  history: LeaveRequest[];
+} {
+  return {
+    pending: leaves.filter(leave => leave.status === 'Pending'),
+    history: leaves.filter(leave => leave.status !== 'Pending'),
+  };
+}
+
+export function adminActiveFilterCount(filters: AdminLeaveFilters): number {
+  let count = 0;
+  if (filters.search.trim()) count += 1;
+  if (filters.role !== 'all') count += 1;
+  if (filters.status !== 'all') count += 1;
+  if (filters.fromDate) count += 1;
+  if (filters.toDate) count += 1;
+  return count;
+}
+
+export function validateDecisionRemark(remark: string): string | null {
+  return remark.trim() ? null : 'Remarks are required before submitting.';
+}
+
+export function leaveRequesterTone(
+  type: string | null | undefined,
+): LeaveTone {
+  const value = String(type || '').toLowerCase();
+  if (value === 'teacher') return 'primary';
+  if (value === 'student') return 'success';
+  if (value === 'staff') return 'info';
+  if (value === 'pilot') return 'warning';
+  return 'neutral';
+}

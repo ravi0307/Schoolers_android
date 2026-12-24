@@ -6,9 +6,9 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 6 (parent leave). Module detail:
+**Last updated:** end of Phase 7 (admin leave). Module detail:
 `docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5) and
-`docs/leave.md` (Phase 6).
+`docs/leave.md` (Phases 6–7).
 
 ## Foundation status
 
@@ -45,6 +45,9 @@ admin / sub-admin (staff attendance) — all reachable from the drawer in
 (parent PDF export is web-only; admin attendance is staff attendance only).
 Phase 6 adds Parent Leave (history, details, activity, calendar and apply for
 leave) for the parent portal; see `docs/leave.md` (attachment upload deferred).
+Phase 7 adds Admin Leave (review queue, approve/reject with required remark,
+details, filters, summaries and pending/history pagination) for admin /
+sub-admin; CSV export is deferred with an informational note.
 
 ## Parent portal (home: Home)
 
@@ -107,7 +110,7 @@ leave) for the parent portal; see `docs/leave.md` (attachment upload deferred).
 | Routes (`routes`) | `/admin/routes` | `route_enabled` | planned |
 | Vehicle Monitoring (`vehicle-monitoring`) | `/admin/vehicle-monitoring` | `route_enabled` | planned |
 | Trip History (`trips`) | `/admin/trips` | `route_enabled` | planned |
-| Leave (`leave`) | `/admin/leave` | — | planned |
+| Leave (`leave`) | `/admin/leave` | — | implemented (Phase 7) |
 | Website Builder (`build-your-site`) | `/admin/build-your-site` | `website_enabled` | planned |
 | Notifications (`notifications`) | `/admin/notifications` | — | planned |
 | Accounts (`accounts`) | `/admin/accounts` | `fees_enabled` **or** `salary_enabled` | planned |
