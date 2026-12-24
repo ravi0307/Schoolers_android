@@ -6,9 +6,8 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 4 (drawer navigation, My Profile, parent
-announcements, parent/teacher notifications). Module detail:
-`docs/portal-modules.md`.
+**Last updated:** end of Phase 5 (parent/teacher/admin attendance). Module
+detail: `docs/portal-modules.md` (Phases 4) and `docs/attendance.md` (Phase 5).
 
 ## Foundation status
 
@@ -38,7 +37,11 @@ announcements, parent/teacher notifications). Module detail:
 signed-in identity, school branding, role badge and server-provided features.
 Module-specific home screens replace/extend it as modules ship. Phase 4 adds
 dedicated screens for My Profile (all roles), Parent Announcements, and Parent/
-Teacher Notifications — all reachable from the drawer in `PortalShell`.
+Teacher Notifications. Phase 5 adds Attendance for parent (read-only calendar
+and history), teacher (class-teacher marking workflow with corrections) and
+admin / sub-admin (staff attendance) — all reachable from the drawer in
+`PortalShell`. See `docs/attendance.md` for behaviour and deferred items
+(parent PDF export is web-only; admin attendance is staff attendance only).
 
 ## Parent portal (home: Home)
 
@@ -46,7 +49,7 @@ Teacher Notifications — all reachable from the drawer in `PortalShell`.
 |---|---|---|---|
 | Vehicle Status (`vehicle-status`) | `/parent/vehicle-status` | — | planned |
 | Trip History (`trips`) | `/parent/trips` | — | planned |
-| Attendance (`attendance`) | `/parent/attendance` | — | planned |
+| Attendance (`attendance`) | `/parent/attendance` | — | implemented (Phase 5) |
 | Timetable (`timetable`) | `/parent/timetable` | — | planned |
 | Marks (`marks`) | `/parent/marks` | — | planned |
 | Report Card (`report`) | `/parent/report` | — | planned |
@@ -67,7 +70,7 @@ Teacher Notifications — all reachable from the drawer in `PortalShell`.
 | Workspace (`workspace`) | `/teacher/workspace` | — | planned |
 | Classes (`classes`) | `/teacher/classes` | — | planned |
 | Student Directory (`students`) | `/teacher/students` | — | planned |
-| Attendance (`attendance`) | `/teacher/academics/attendance` | — | planned |
+| Attendance (`attendance`) | `/teacher/academics/attendance` | — | implemented (Phase 5) |
 | Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | planned |
 | Timetable (`timetable`) | `/teacher/timetable` | — | planned |
 | Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | planned |
@@ -90,7 +93,7 @@ Teacher Notifications — all reachable from the drawer in `PortalShell`.
 | Module | Web route | Gate | Android status |
 |---|---|---|---|
 | Classes (`classes`) | `/admin/classes` | — | planned |
-| Attendance (`attendance`) | `/admin/attendance` | — | planned |
+| Attendance (`attendance`) | `/admin/attendance` | — | implemented (Phase 5, staff attendance) |
 | Timetable (`timetable`) | `/admin/timetable` | — | planned |
 | Holidays (`holidays`) | `/admin/holidays` | — | planned |
 | Subjects (`subjects`) | `/admin/subjects` | — | planned |
@@ -154,5 +157,5 @@ feature-gated admin modules fail closed.
 - There is no `student` role and no backend logout endpoint.
 - No push/FCM infrastructure exists on the backend yet; notifications are
   in-app only.
-- Gallery, attendance, marks, etc. must be implemented as native React Native
-  modules using the existing API gateway — no WebView wrapping of the web app.
+- Gallery, marks, etc. must be implemented as native React Native modules
+  using the existing API gateway — no WebView wrapping of the web app.

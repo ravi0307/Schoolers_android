@@ -1,152 +1,246 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, Alert} from 'react-native';
-import {CalendarCheck2, Calendar, Download} from 'lucide-react-native';
-import {useAuth} from '@/app/providers/AuthProvider';
-import type {ParentAttendanceRecord, AttendanceSummary} from '../types';
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {Alert, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
-  SchoolersCard,
-  SchoolersButton,
-  SchoolersDropdown,
-  SchoolersLoader,
-  SchoolersErrorState,
+  Calendar,
+  CalendarCheck2,
+  Download,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react-native';
+import {
   SchoolersBadge,
-} from '@/design-system/components';
-import {useTheme} from '@/design-system/theme';
+  SchoolersButton,
+  SchoolersCard,
+  SchoolersDropdown,
+  SchoolersEmptyState,
+  SchoolersErrorState,
+  SchoolersLoader,
+  useTheme,
+} from '@/design-system';
+import {apiErrorMessage} from '@/core/api/client';
+import {FormBanner} from '@/shared/components/FormBanner';
+import {
+  formatPercent,
+  formatSignedPercent,
+  isWeekend,
+  parseIsoDate,
+  todayIso,
+} from '@/shared/format';
 import {ParentAttendanceCalendar} from '../components/ParentAttendanceCalendar';
 import {ParentAttendanceHistory} from '../components/ParentAttendanceHistory';
 import {
-  formatDate,
-  parseIsoDate,
-  localDateKey,
-  todayIso,
-  isWeekend,
-  formatPercent,
-  formatSignedPercent,
-} from '@/shared/format';
+  useAcademicYears,
+  useHolidays,
+  useMyChildren,
+  useMyLeaves,
+  useParentAttendance,
+} from '../hooks';
+import type {
+  AcademicYear,
+  AttendanceSummary,
+  Holiday,
+  LeaveRequest,
+  ParentAttendanceFilters,
+  ParentAttendanceRecord,
+  ParentChild,
+} from '../types';
 import {
-  countStatuses,
+  attendanceBand,
+  buildHolidayMap,
+  buildLeaveMap,
+  buildParentHistoryRows,
   calculateAttendancePercentage,
+  countStatuses,
   countWorkingDays,
-  ATTENDANCE_STATUS_TONES,
+  type BadgeTone,
+  type ParentHistoryRow,
 } from '../utils';
 
-export function ParentAttendanceScreen() {
-  const {user} = useAuth();
-  const {colors} = useTheme();
+const EMPTY_CHILDREN: ParentChild[] = [];
+const EMPTY_YEARS: AcademicYear[] = [];
+const EMPTY_HOLIDAYS: Holiday[] = [];
+const EMPTY_LEAVES: LeaveRequest[] = [];
+const EMPTY_RECORDS: ParentAttendanceRecord[] = [];
 
-  const [yearId, setYearId] = useState<string>('');
-  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
-  const [selectedRecord, setSelectedRecord] = useState<ParentAttendanceRecord | null>(null);
+interface MonthlyAttendanceRow {
+  key: string;
+  label: string;
+  fullLabel: string;
+  present: number;
+  absent: number;
+  halfDays: number;
+  leaveDays: number;
+  accounted: number;
+  workingDays: number;
+  percentage: number | null;
+}
 
+const DISTRIBUTION: {name: string; tone: BadgeTone}[] = [
+  {name: 'Present', tone: 'success'},
+  {name: 'Absent', tone: 'danger'},
+  {name: 'Leave', tone: 'warning'},
+  {name: 'Half Day', tone: 'info'},
+];
+
+export function ParentAttendanceScreen(): React.JSX.Element {
+  const {colors, spacing, typography} = useTheme();
+
+  const [studentId, setStudentId] = useState<number | null>(null);
+  const [yearId, setYearId] = useState('');
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(
+    todayIso(),
+  );
   const todayKey = todayIso();
 
-  // Mock academic years - in real app would come from API
-  const years = useMemo(() => [
-    {year_id: 1, name: '2025-2026', start_date: '2025-06-01', end_date: '2026-05-31', is_active: true},
-    {year_id: 2, name: '2024-2025', start_date: '2024-06-01', end_date: '2025-05-31', is_active: false},
-  ], []);
+  const childrenQuery = useMyChildren();
+  const children = childrenQuery.data ?? EMPTY_CHILDREN;
+
+  useEffect(() => {
+    if (!children.length) return;
+    if (
+      studentId != null &&
+      children.some(child => child.student_id === studentId)
+    ) {
+      return;
+    }
+    setStudentId(children[0].student_id);
+  }, [children, studentId]);
+
+  const selectedChild =
+    children.find(child => child.student_id === studentId) ?? null;
+
+  const yearsQuery = useAcademicYears();
+  const years = yearsQuery.data ?? EMPTY_YEARS;
 
   const currentYear = useMemo(() => {
     if (!years.length) return null;
-    return years.find((year) => String(year.year_id) === String(yearId))
-      || years.find((year) => year.is_active)
-      || years[0];
+    return (
+      years.find(year => String(year.year_id) === String(yearId)) ||
+      years.find(year => year.is_active) ||
+      years[0]
+    );
   }, [years, yearId]);
 
   useEffect(() => {
     if (!years.length) return;
-    const known = years.some((year) => String(year.year_id) === String(yearId));
+    const known = years.some(year => String(year.year_id) === String(yearId));
     if (known) return;
-    const preferred = years.find((year) => year.is_active) || years[0];
+    const preferred = years.find(year => year.is_active) || years[0];
     setYearId(String(preferred.year_id));
   }, [years, yearId]);
 
-  const studentId = user?.linkedPersonId || 1;
-  const yearStart = currentYear?.start_date || null;
-  const yearEnd = currentYear?.end_date || null;
-  const attendanceScope = JSON.stringify([studentId, currentYear?.year_id, yearStart, yearEnd]);
+  const yearStart = currentYear?.start_date ?? null;
+  const yearEnd = currentYear?.end_date ?? null;
 
-  // Fetch attendance - mock data for now
-  const {data: attendanceData, isLoading: attendanceLoading, isError: attendanceError, error: attendanceErrorObj, refetch: refetchAttendance} =
-    React.useMemo(() => ({
-      data: null as {scope: string; rows: ParentAttendanceRecord[]} | null,
-      isLoading: false,
-      isError: false,
-      error: null as Error | null,
-      refetch: () => {},
-    }), []);
+  useEffect(() => {
+    if (!yearStart) return;
+    const today = todayIso();
+    const inYear = today >= yearStart && (!yearEnd || today <= yearEnd);
+    setSelectedDateKey(inYear ? today : yearStart);
+  }, [yearStart, yearEnd]);
 
-  const attendanceMatches = attendanceData?.scope === attendanceScope && Array.isArray(attendanceData.rows);
-  const attendanceRows = useMemo(
-    () => attendanceMatches ? attendanceData!.rows! : [],
-    [attendanceMatches, attendanceData]
+  const attendanceFilters = useMemo<ParentAttendanceFilters>(
+    () => ({
+      student_id: studentId ?? 0,
+      ...(yearStart ? {date_from: yearStart} : {}),
+      ...(yearEnd ? {date_to: yearEnd} : {}),
+    }),
+    [studentId, yearStart, yearEnd],
   );
 
-  // Mock holidays and leaves - in real app would come from API
-  const holidayMap = useMemo(() => new Map<string, unknown>(), []);
-  const leaveMap = useMemo(() => new Map<string, unknown>(), []);
-  const myLeaves = useMemo(() => [] as {status: string}[], []);
-  const unresolvedLeaveMap = useMemo(() => new Map<string, unknown>(), []);
+  const yearsReady = !yearsQuery.isLoading && !yearsQuery.isError;
+  const attendanceQuery = useParentAttendance(
+    attendanceFilters,
+    studentId != null && yearsReady,
+  );
+  const attendanceRows = attendanceQuery.data ?? EMPTY_RECORDS;
 
-  // Attendance by date
-  const attendanceByDate = useMemo(() => {
-    const map = new Map<string, ParentAttendanceRecord>();
-    for (const row of attendanceRows) {
-      const key = localDateKey(parseIsoDate(row.date));
-      if (!key || map.has(key)) continue;
-      map.set(key, row);
+  const holidaysQuery = useHolidays();
+  const holidays = holidaysQuery.data ?? EMPTY_HOLIDAYS;
+  const holidayMap = useMemo(() => buildHolidayMap(holidays), [holidays]);
+
+  const leaveQuery = useMyLeaves();
+  const leaves = leaveQuery.data ?? EMPTY_LEAVES;
+
+  const {myLeaves, leaveMap, unresolvedLeaveMap} = useMemo(() => {
+    const name = selectedChild?.name;
+    const duplicateName =
+      Boolean(name) &&
+      children.some(
+        kid =>
+          String(kid.student_id) !== String(studentId) && kid.name === name,
+      );
+    const matched: LeaveRequest[] = [];
+    const unresolved: LeaveRequest[] = [];
+    for (const leave of leaves) {
+      if (leave.student_id != null) {
+        if (
+          studentId != null &&
+          String(leave.student_id) === String(studentId)
+        ) {
+          matched.push(leave);
+        }
+      } else if (name && leave.requester_name === name) {
+        if (!duplicateName) {
+          matched.push(leave);
+        } else if (leave.status === 'Approved') {
+          unresolved.push(leave);
+        }
+      }
     }
-    return map;
-  }, [attendanceRows]);
+    return {
+      myLeaves: matched,
+      leaveMap: buildLeaveMap(
+        matched.filter(leave => leave.status === 'Approved'),
+      ),
+      unresolvedLeaveMap: buildLeaveMap(unresolved),
+    };
+  }, [leaves, children, studentId, selectedChild?.name]);
 
-  const inYear = React.useCallback(
-    (key: string) => {
-      return (!yearStart || key >= localDateKey(parseIsoDate(yearStart))) &&
-             (!yearEnd || key <= localDateKey(parseIsoDate(yearEnd)));
-    },
-    [yearStart, yearEnd]
+  const inYear = useCallback(
+    (key: string) =>
+      (!yearStart || key >= yearStart) && (!yearEnd || key <= yearEnd),
+    [yearStart, yearEnd],
   );
 
-  const isWorkingDay = React.useCallback(
+  const isWorkingDay = useCallback(
     (key: string) => !holidayMap.has(key) && !isWeekend(parseIsoDate(key)),
-    [holidayMap]
+    [holidayMap],
   );
 
-  // Build history rows
-  const historyRows = useMemo(() => {
-    const rows = [];
-    const dates = new Set([...attendanceByDate.keys(), ...leaveMap.keys()]);
-    for (const key of dates) {
-      if (!inYear(key)) continue;
-      const row = attendanceByDate.get(key);
-      const leave = leaveMap.get(key);
-      const working = isWorkingDay(key);
-      const status = leave && working ? 'Leave' : row?.status;
-      if (!status || (status === 'Absent' && (!working || key > todayKey))) continue;
-      rows.push({
-        id: status === 'Leave' && leave
-          ? `leave-${leave}-${key}`
-          : `attendance-${row?.attendance_id || 'row'}-${key}`,
-        date: key,
-        day: formatDate(localDateKey(parseIsoDate(key)), 'EEE'),
-        status,
-        checkIn: row?.check_in || row?.check_out || null,
-        checkOut: row?.check_out || null,
-        remarks: row?.remarks || (leave as any)?.reason || null,
-        recordedBy: row?.recorded_by || row?.recorded_by_name || null,
-      });
-    }
-    return rows.sort((a, b) => b.date.localeCompare(a.date));
-  }, [attendanceByDate, leaveMap, inYear, isWorkingDay, todayKey]);
+  const historyRows = useMemo(
+    () =>
+      buildParentHistoryRows({
+        records: attendanceRows,
+        leaveMap,
+        holidayMap,
+        yearStart,
+        yearEnd,
+        todayKey,
+      }),
+    [
+      attendanceRows,
+      leaveMap,
+      holidayMap,
+      yearStart,
+      yearEnd,
+      todayKey,
+    ],
+  );
 
   const elapsedRows = useMemo(
-    () => historyRows.filter((row) => row.date <= todayKey && isWorkingDay(row.date)),
-    [historyRows, todayKey, isWorkingDay]
+    () =>
+      historyRows.filter(
+        row => row.date <= todayKey && isWorkingDay(row.date),
+      ),
+    [historyRows, todayKey, isWorkingDay],
   );
 
-  // Summary
-  const summary = useMemo((): AttendanceSummary => {
-    const {present, absent, halfDays, leaveDays} = countStatuses(elapsedRows, leaveMap);
+  const summary = useMemo<AttendanceSummary>(() => {
+    const {present, absent, halfDays, leaveDays} = countStatuses(
+      elapsedRows,
+      leaveMap,
+    );
     let workingDays = 0;
     if (yearStart) {
       const start = parseIsoDate(yearStart);
@@ -163,25 +257,33 @@ export function ParentAttendanceScreen() {
       accounted_days: accountedDays,
       working_days: workingDays,
       remaining_days: Math.max(0, workingDays - accountedDays),
-      percentage: calculateAttendancePercentage(present, halfDays, workingDays, leaveDays),
+      percentage: calculateAttendancePercentage(
+        present,
+        halfDays,
+        workingDays,
+        leaveDays,
+      ),
     };
   }, [elapsedRows, leaveMap, holidayMap, yearStart, yearEnd, todayKey]);
 
-  // Monthly data
-  const monthlyData = useMemo(() => {
-    const rowsByMonth = new Map<string, typeof elapsedRows>();
+  const monthlyData = useMemo<MonthlyAttendanceRow[]>(() => {
+    const rowsByMonth = new Map<string, ParentHistoryRow[]>();
     for (const row of elapsedRows) {
       const key = row.date.slice(0, 7);
-      if (!rowsByMonth.has(key)) rowsByMonth.set(key, []);
-      rowsByMonth.get(key)!.push(row);
+      const bucket = rowsByMonth.get(key);
+      if (bucket) bucket.push(row);
+      else rowsByMonth.set(key, [row]);
     }
 
     const today = parseIsoDate(todayKey);
     const start = yearStart ? parseIsoDate(yearStart) : null;
     const end = yearEnd ? parseIsoDate(yearEnd) : null;
 
-    return [...rowsByMonth.keys()].sort().map((key) => {
-      const {present, absent, halfDays, leaveDays} = countStatuses(rowsByMonth.get(key)!, leaveMap);
+    return [...rowsByMonth.keys()].sort().map(key => {
+      const {present, absent, halfDays, leaveDays} = countStatuses(
+        rowsByMonth.get(key) ?? [],
+        leaveMap,
+      );
       const [year, month] = key.split('-').map(Number);
       const monthStart = new Date(year, month - 1, 1);
       const monthEnd = new Date(year, month, 0);
@@ -189,83 +291,233 @@ export function ParentAttendanceScreen() {
       let rangeEnd = monthEnd < today ? monthEnd : today;
       if (end && rangeEnd > end) rangeEnd = end;
       const workingDays = countWorkingDays(rangeStart, rangeEnd, holidayMap);
-
       return {
         key,
-        label: formatDate(localDateKey(new Date(year, month - 1, 1)), 'MMM yyyy'),
-        fullLabel: formatDate(localDateKey(new Date(year, month - 1, 1)), 'MMMM yyyy'),
+        label: new Date(year, month - 1, 1).toLocaleDateString('en-US', {
+          month: 'short',
+          year: 'numeric',
+        }),
+        fullLabel: new Date(year, month - 1, 1).toLocaleDateString('en-US', {
+          month: 'long',
+          year: 'numeric',
+        }),
         present,
         absent,
         halfDays,
         leaveDays,
         accounted: present + absent + halfDays + leaveDays,
         workingDays,
-        percentage: calculateAttendancePercentage(present, halfDays, workingDays, leaveDays),
+        percentage: calculateAttendancePercentage(
+          present,
+          halfDays,
+          workingDays,
+          leaveDays,
+        ),
       };
     });
   }, [elapsedRows, leaveMap, holidayMap, yearStart, yearEnd, todayKey]);
 
   const chartMonths = useMemo(
-    () => monthlyData.filter((month) => month.accounted > 0 && month.percentage !== null),
-    [monthlyData]
+    () =>
+      monthlyData.filter(
+        month => month.accounted > 0 && month.percentage !== null,
+      ),
+    [monthlyData],
   );
 
-  const latestMonth = chartMonths.length ? chartMonths[chartMonths.length - 1] : null;
-  const previousMonth = chartMonths.length > 1 ? chartMonths[chartMonths.length - 2] : null;
-  const monthDelta = latestMonth && previousMonth
-    ? latestMonth.percentage! - previousMonth.percentage!
+  const latestMonth = chartMonths.length
+    ? chartMonths[chartMonths.length - 1]
     : null;
+  const previousMonth =
+    chartMonths.length > 1 ? chartMonths[chartMonths.length - 2] : null;
+  const monthDelta =
+    latestMonth && previousMonth && latestMonth.percentage !== null && previousMonth.percentage !== null
+      ? latestMonth.percentage - previousMonth.percentage
+      : null;
 
-  const leaveCounts = useMemo(
-    () => ({
-      approved: myLeaves.filter((leave) => leave.status === 'Approved').length,
-      pending: myLeaves.filter((leave) => leave.status === 'Pending').length,
-      rejected: myLeaves.filter((leave) => leave.status === 'Rejected').length,
-    }),
-    [myLeaves]
-  );
+  const leaveCounts = useMemo(() => {
+    const count = (status: string) =>
+      myLeaves.filter(
+        leave => String(leave.status).toLowerCase() === status,
+      ).length;
+    return {
+      approved: count('approved'),
+      pending: count('pending'),
+      rejected: count('rejected'),
+    };
+  }, [myLeaves]);
 
   const hasUnresolvedLeave = [...unresolvedLeaveMap.keys()].some(
-    (key) => inYear(key) && isWorkingDay(key)
+    key => inYear(key) && isWorkingDay(key),
   );
 
-  const canExport = Boolean(attendanceMatches && !attendanceLoading
-    && !attendanceError && !hasUnresolvedLeave && historyRows.length);
+  const failures: {label: string; message: string; retry: () => void}[] = [];
+  if (childrenQuery.isError) {
+    failures.push({
+      label: 'children',
+      message: apiErrorMessage(childrenQuery.error),
+      retry: () => {
+        void childrenQuery.refetch();
+      },
+    });
+  }
+  if (yearsQuery.isError) {
+    failures.push({
+      label: 'academic years',
+      message: apiErrorMessage(yearsQuery.error),
+      retry: () => {
+        void yearsQuery.refetch();
+      },
+    });
+  }
+  if (attendanceQuery.isError) {
+    failures.push({
+      label: 'attendance',
+      message: apiErrorMessage(attendanceQuery.error),
+      retry: () => {
+        void attendanceQuery.refetch();
+      },
+    });
+  }
+  if (holidaysQuery.isError) {
+    failures.push({
+      label: 'holidays',
+      message: apiErrorMessage(holidaysQuery.error),
+      retry: () => {
+        void holidaysQuery.refetch();
+      },
+    });
+  }
+  if (leaveQuery.isError) {
+    failures.push({
+      label: 'leave requests',
+      message: apiErrorMessage(leaveQuery.error),
+      retry: () => {
+        void leaveQuery.refetch();
+      },
+    });
+  }
 
-  const handleExport = React.useCallback(async () => {
-    Alert.alert('Export', 'PDF report generation will be available in a future update.');
+  const loading =
+    childrenQuery.isLoading ||
+    yearsQuery.isLoading ||
+    holidaysQuery.isLoading ||
+    leaveQuery.isLoading ||
+    (studentId != null && yearsReady && attendanceQuery.isLoading);
+
+  const canExport = Boolean(
+    selectedChild &&
+      !loading &&
+      !failures.length &&
+      !hasUnresolvedLeave &&
+      historyRows.length,
+  );
+
+  const handleExport = useCallback(() => {
+    Alert.alert(
+      'Export attendance report',
+      'PDF report export is available on the Schoolers web portal. Native export is not enabled yet.',
+    );
   }, []);
 
   const percentage = summary.percentage;
-  const ringProgress = percentage === null ? 0 : Math.max(0, Math.min(100, percentage));
-  const absentPercent = summary.working_days > 0
-    ? (summary.absent / summary.working_days) * 100
-    : null;
+  const absentPercent =
+    summary.working_days > 0
+      ? (summary.absent / summary.working_days) * 100
+      : null;
 
-  const loading = attendanceLoading;
-  const failures = [
-    ['attendance', attendanceErrorObj],
-  ].filter(([, err]) => err);
+  const distribution = DISTRIBUTION.map(item => {
+    const counts: Record<string, number> = {
+      Present: summary.present,
+      Absent: summary.absent,
+      Leave: summary.leave_days,
+      'Half Day': summary.half_days,
+    };
+    const value = counts[item.name] ?? 0;
+    return {
+      ...item,
+      value,
+      percent:
+        summary.working_days > 0
+          ? ((value / summary.working_days) * 100).toFixed(1)
+          : '0.0',
+    };
+  }).filter(item => item.value > 0);
+
+  const yearOptions = useMemo(
+    () =>
+      years.map(year => ({
+        value: String(year.year_id),
+        label:
+          year.name ||
+          `${year.start_date?.slice(0, 4)} – ${year.end_date?.slice(0, 4)}`,
+      })),
+    [years],
+  );
+
+  const childOptions = useMemo(
+    () =>
+      children.map(child => ({
+        value: String(child.student_id),
+        label: child.class_name
+          ? `${child.name} · ${child.class_name}`
+          : child.name,
+      })),
+    [children],
+  );
 
   return (
-    <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.scrollView, {backgroundColor: colors.surface}]}
+      contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <CalendarCheck2 size={26} color={colors.primary} />
-          <Text style={styles.headerTitle}>Attendance</Text>
+          <Text
+            style={[
+              styles.headerTitle,
+              {color: colors.text, fontSize: typography.sizes.pageTitle},
+            ]}>
+            Attendance
+          </Text>
         </View>
-        <Text style={styles.headerSubtitle}>
-          Monitor your child's daily attendance and attendance history.
+        <Text
+          style={[
+            styles.headerSubtitle,
+            {color: colors.textMuted, fontSize: typography.sizes.sm},
+          ]}>
+          {selectedChild
+            ? `Monitor ${selectedChild.name}'s daily attendance and attendance history.`
+            : 'Select a child to view their attendance record.'}
         </Text>
-        <View style={styles.headerControls}>
+        <View style={[styles.headerControls, {gap: spacing.space3}]}>
           <View style={styles.headerField}>
-            <Text style={styles.headerLabel}>Academic Year</Text>
+            <Text
+              style={[
+                styles.headerLabel,
+                {color: colors.textMuted, fontSize: typography.sizes.meta},
+              ]}>
+              Child
+            </Text>
+            <SchoolersDropdown
+              value={studentId != null ? String(studentId) : ''}
+              options={childOptions}
+              onChange={value => setStudentId(Number(value))}
+              placeholder="Select child"
+              disabled={!children.length}
+            />
+          </View>
+          <View style={styles.headerField}>
+            <Text
+              style={[
+                styles.headerLabel,
+                {color: colors.textMuted, fontSize: typography.sizes.meta},
+              ]}>
+              Academic Year
+            </Text>
             <SchoolersDropdown
               value={yearId}
-              options={years.map((year) => ({
-                value: String(year.year_id),
-                label: year.name || `${year.start_date?.slice(0, 4)} – ${year.end_date?.slice(0, 4)}`,
-              }))}
+              options={yearOptions}
               onChange={setYearId}
               placeholder="Select year"
               disabled={!years.length}
@@ -274,7 +526,7 @@ export function ParentAttendanceScreen() {
           <SchoolersButton
             label="Download Report"
             variant="outline"
-            leftIcon={<Download size={16} />}
+            leftIcon={<Download size={16} color={colors.primary} />}
             onPress={handleExport}
             disabled={!canExport}
             style={styles.downloadButton}
@@ -282,190 +534,328 @@ export function ParentAttendanceScreen() {
         </View>
       </View>
 
-      {loading && <SchoolersLoader label="Loading attendance..." style={styles.spinner} />}
+      {loading && (
+        <SchoolersLoader label="Loading attendance..." style={styles.spinner} />
+      )}
 
-      {failures.map(([label, error]) => (
-        <View key={`failure-${label}`} style={styles.errorContainer}>
-          <SchoolersErrorState message={`Could not load ${label}: ${error instanceof Error ? error.message : String(error)}`} />
-          <SchoolersButton
-            label={`Retry ${label}`}
-            variant="outline"
-            onPress={() => {
-              if (label === 'attendance') refetchAttendance();
-            }}
-          />
-        </View>
+      {failures.map(failure => (
+        <SchoolersErrorState
+          key={`failure-${failure.label}`}
+          message={`Could not load ${failure.label}: ${failure.message}`}
+          onRetry={failure.retry}
+          retryLabel={`Retry ${failure.label}`}
+          style={styles.errorState}
+        />
       ))}
 
-      {!loading && !failures.length && (
+      {!loading && !failures.length && !selectedChild && (
+        <SchoolersEmptyState
+          title="No linked children"
+          description="Ask your school to link your parent account to your children."
+        />
+      )}
+
+      {!loading && !failures.length && selectedChild && (
         <>
           {hasUnresolvedLeave && (
-            <SchoolersErrorState
-              message="Some approved leave requests could not be matched to this child. Attendance totals may be incomplete, so the PDF report is unavailable for this period."
-              style={styles.warningBanner}
+            <FormBanner
+              tone="info"
+              message="Some approved leave requests could not be matched to this child. Attendance totals may be incomplete for this period."
+              testID="unresolved-leave-banner"
             />
           )}
 
-          {/* Summary Cards */}
-          <View style={styles.summaryGrid}>
-            <SchoolersCard style={styles.summaryCard} title="Overall Attendance" subtitle="This academic year">
-              <View style={styles.overallRing}>
-                <View style={{
-                  width: 80,
-                  height: 80,
-                  borderRadius: 40,
-                  borderWidth: 8,
-                  borderColor: colors.primary,
-                  borderTopColor: colors.success,
-                  transform: [{rotate: `${-90 + (ringProgress / 100) * 360}deg`}],
-                }} />
-                <Text style={styles.ringText}>{formatPercent(percentage)}</Text>
-              </View>
-              <View style={styles.overallMeta}>
-                <Text style={styles.statLabel}>Overall Attendance</Text>
-                <View style={styles.overallBadges}>
-                  <SchoolersBadge
-                    label={percentage !== null ? (percentage >= 95 ? 'A+' : percentage >= 90 ? 'A' : percentage >= 85 ? 'A-' : percentage >= 80 ? 'B+' : percentage >= 75 ? 'B' : percentage >= 70 ? 'C' : 'D') : '—'}
-                    tone="primary"
-                    size="md"
-                  />
-                  {monthDelta !== null && (
-                    <View style={[styles.deltaChip, monthDelta >= 0 ? styles.deltaUp : styles.deltaDown]}>
-                      <Text style={styles.deltaText}>
-                        {formatSignedPercent(monthDelta)} vs last month
-                      </Text>
-                    </View>
-                  )}
+          <View style={[styles.summaryGrid, {gap: spacing.space3}]}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Overall Attendance"
+              subtitle="This academic year">
+              <View style={styles.overallRingRow}>
+                <View
+                  style={[
+                    styles.overallRing,
+                    {borderColor: colors.primary},
+                  ]}>
+                  <Text
+                    style={[
+                      styles.ringText,
+                      {color: colors.text, fontSize: typography.sizes.xl},
+                    ]}>
+                    {formatPercent(percentage)}
+                  </Text>
+                </View>
+                <View style={styles.overallMeta}>
+                  <Text
+                    style={[
+                      styles.statLabel,
+                      {color: colors.textMuted, fontSize: typography.sizes.meta},
+                    ]}>
+                    Overall Attendance
+                  </Text>
+                  <View style={styles.overallBadges}>
+                    <SchoolersBadge
+                      label={attendanceBand(percentage)}
+                      tone="primary"
+                      size="md"
+                    />
+                    {monthDelta !== null && (
+                      <View
+                        style={[
+                          styles.deltaChip,
+                          {
+                            backgroundColor:
+                              monthDelta >= 0
+                                ? colors.successLight
+                                : colors.errorLight,
+                          },
+                        ]}>
+                        {monthDelta >= 0 ? (
+                          <TrendingUp size={14} color={colors.successDark} />
+                        ) : (
+                          <TrendingDown size={14} color={colors.errorDark} />
+                        )}
+                        <Text
+                          style={[
+                            styles.deltaText,
+                            {
+                              color:
+                                monthDelta >= 0
+                                  ? colors.successDark
+                                  : colors.errorDark,
+                              fontSize: typography.sizes.meta,
+                            },
+                          ]}>
+                          {formatSignedPercent(monthDelta)} vs last month
+                        </Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
               </View>
             </SchoolersCard>
 
-            <SchoolersCard style={styles.summaryCard} title="Present Days" subtitle={`of ${summary.working_days} working days`}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Present Days"
+              subtitle={`of ${summary.working_days} working days`}>
               <View style={styles.statHeader}>
-                <View style={styles.statIconPresent}>
+                <View
+                  style={[
+                    styles.statIcon,
+                    {backgroundColor: colors.successLight},
+                  ]}>
                   <CalendarCheck2 size={20} color={colors.success} />
                 </View>
               </View>
-              <Text style={styles.statValue}>{summary.present}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.present}
+              </Text>
             </SchoolersCard>
 
-            <SchoolersCard style={styles.summaryCard} title="Absent Days" subtitle={formatPercent(absentPercent)}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Absent Days"
+              subtitle={formatPercent(absentPercent)}>
               <View style={styles.statHeader}>
-                <View style={styles.statIconAbsent}>
+                <View
+                  style={[
+                    styles.statIcon,
+                    {backgroundColor: colors.errorLight},
+                  ]}>
                   <Calendar size={20} color={colors.danger} />
                 </View>
               </View>
-              <Text style={styles.statValue}>{summary.absent}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.absent}
+              </Text>
             </SchoolersCard>
 
-            <SchoolersCard style={styles.summaryCard} title="Leave Days" subtitle={`Approved: ${leaveCounts.approved} | Pending: ${leaveCounts.pending}`}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Leave Days"
+              subtitle={`Approved: ${leaveCounts.approved} | Pending: ${leaveCounts.pending}`}>
               <View style={styles.statHeader}>
-                <View style={styles.statIconLeave}>
+                <View
+                  style={[
+                    styles.statIcon,
+                    {backgroundColor: colors.warningSurface},
+                  ]}>
                   <Calendar size={20} color={colors.warning} />
                 </View>
               </View>
-              <Text style={styles.statValue}>{summary.leave_days}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.leave_days}
+              </Text>
             </SchoolersCard>
 
-            <SchoolersCard style={styles.summaryCard} title="Total Working Days" subtitle={`Marked: ${summary.accounted_days} | Remaining: ${summary.remaining_days}`}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Total Working Days"
+              subtitle={`Marked: ${summary.accounted_days} | Remaining: ${summary.remaining_days}`}>
               <View style={styles.statHeader}>
-                <View style={styles.statIconWorking}>
+                <View
+                  style={[
+                    styles.statIcon,
+                    {backgroundColor: colors.primaryLight},
+                  ]}>
                   <CalendarCheck2 size={20} color={colors.primary} />
                 </View>
               </View>
-              <Text style={styles.statValue}>{summary.working_days}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.working_days}
+              </Text>
             </SchoolersCard>
           </View>
 
-          {/* Calendar & History */}
-          <View style={styles.dashboard}>
-            <View style={styles.dashboardMain}>
-              <ParentAttendanceCalendar
-                records={attendanceRows}
-                leaveMap={leaveMap}
-                holidayMap={holidayMap}
-                yearStart={yearStart}
-                yearEnd={yearEnd}
-                selectedChildName={user?.displayName || 'Student'}
-                onSelectDate={(dateKey, record) => {
-                  setSelectedDateKey(dateKey);
-                  setSelectedRecord(record);
-                }}
-                selectedDateKey={selectedDateKey}
-              />
+          <View style={[styles.dashboard, {gap: spacing.space4}]}>
+            <ParentAttendanceCalendar
+              records={attendanceRows}
+              leaveMap={leaveMap}
+              unresolvedLeaveMap={unresolvedLeaveMap}
+              holidayMap={holidayMap}
+              yearStart={yearStart}
+              yearEnd={yearEnd}
+              selectedDateKey={selectedDateKey}
+              onSelectDate={setSelectedDateKey}
+            />
 
-              <ParentAttendanceHistory
-                records={attendanceRows}
-                leaveMap={leaveMap}
-                holidayMap={holidayMap}
-                yearStart={yearStart}
-                yearEnd={yearEnd}
-                onSelectRecord={setSelectedRecord}
-                selectedRecord={selectedRecord}
-              />
-            </View>
+            <ParentAttendanceHistory
+              records={attendanceRows}
+              leaveMap={leaveMap}
+              holidayMap={holidayMap}
+              yearStart={yearStart}
+              yearEnd={yearEnd}
+              selectedDateKey={selectedDateKey}
+              onSelectDate={setSelectedDateKey}
+            />
 
-            <View style={styles.dashboardSide}>
-              <SchoolersCard style={styles.panelCard} title="Attendance Distribution">
-                {(() => {
-                  const counts = {
-                    Present: summary.present,
-                    Absent: summary.absent,
-                    Leave: summary.leave_days,
-                    'Half day': summary.half_days,
-                  };
-                  const total = summary.working_days;
-                  return Object.entries(counts)
-                    .filter(([, value]) => value > 0)
-                    .map(([name, value]) => ({name, value, percent: total > 0 ? ((value / total) * 100).toFixed(1) : '0.0'}));
-                })().length ? (
-                  <View style={styles.distributionBody}>
-                    <View style={styles.distributionLegend}>
-                      {(() => {
-                        const counts = {
-                          Present: summary.present,
-                          Absent: summary.absent,
-                          Leave: summary.leave_days,
-                          'Half day': summary.half_days,
-                        };
-                        const total = summary.working_days;
-                        return Object.entries(counts)
-                          .filter(([, value]) => value > 0)
-                          .map(([name, value]) => ({name, value, percent: total > 0 ? ((value / total) * 100).toFixed(1) : '0.0'}));
-                      })().map((slice) => (
-                        <View key={slice.name} style={styles.distributionItem}>
-                          <SchoolersBadge
-                            label={slice.name}
-                            tone={ATTENDANCE_STATUS_TONES[slice.name as keyof typeof ATTENDANCE_STATUS_TONES] as any}
-                            style={styles.legendIcon}
+            <SchoolersCard
+              style={styles.panelCard}
+              title="Attendance Distribution">
+              {distribution.length ? (
+                <View style={[styles.distributionLegend, {gap: spacing.space2}]}>
+                  {distribution.map(slice => (
+                    <View key={slice.name} style={styles.distributionItem}>
+                      <SchoolersBadge
+                        label={slice.name}
+                        tone={slice.tone}
+                        size="sm"
+                        style={styles.legendBadge}
+                      />
+                      <Text
+                        style={[
+                          styles.legendValue,
+                          {color: colors.text, fontSize: typography.sizes.sm},
+                        ]}>
+                        {slice.value}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.legendPercent,
+                          {
+                            color: colors.textMuted,
+                            fontSize: typography.sizes.meta,
+                          },
+                        ]}>
+                        ({slice.percent}%)
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text
+                  style={[
+                    styles.emptyText,
+                    {color: colors.textMuted, fontSize: typography.sizes.sm},
+                  ]}>
+                  No attendance data to summarise yet.
+                </Text>
+              )}
+            </SchoolersCard>
+
+            <SchoolersCard
+              style={styles.panelCard}
+              title="Monthly Attendance Trend"
+              headerRight={
+                latestMonth ? (
+                  <SchoolersBadge
+                    label={formatPercent(latestMonth.percentage)}
+                    tone="primary"
+                    size="md"
+                  />
+                ) : undefined
+              }>
+              {chartMonths.length ? (
+                <View style={[styles.trendList, {gap: spacing.space2}]}>
+                  {chartMonths.map(month => {
+                    const value = Math.max(
+                      0,
+                      Math.min(100, month.percentage ?? 0),
+                    );
+                    return (
+                      <View key={month.key} style={styles.trendRow}>
+                        <Text
+                          style={[
+                            styles.trendLabel,
+                            {
+                              color: colors.textMuted,
+                              fontSize: typography.sizes.meta,
+                            },
+                          ]}>
+                          {month.label}
+                        </Text>
+                        <View
+                          style={[
+                            styles.trendTrack,
+                            {backgroundColor: colors.neutral100},
+                          ]}>
+                          <View
+                            style={[
+                              styles.trendFill,
+                              {
+                                backgroundColor: colors.primary,
+                                width: `${value}%`,
+                              },
+                            ]}
                           />
-                          <Text style={styles.legendName}>{slice.name}</Text>
-                          <Text style={styles.legendValue}>{slice.value}</Text>
-                          <Text style={styles.legendPercent}>({slice.percent}%)</Text>
                         </View>
-                      ))}
-                    </View>
-                  </View>
-                ) : (
-                  <Text style={styles.emptyText}>No attendance data to summarise yet.</Text>
-                )}
-              </SchoolersCard>
-
-              <SchoolersCard style={styles.panelCard} title="Monthly Attendance Trend">
-                {latestMonth && (
-                  <SchoolersBadge label={formatPercent(latestMonth.percentage!)} tone="primary" size="md" />
-                )}
-                {chartMonths.length ? (
-                  <View style={styles.chartBox}>
-                    <View style={styles.chartPlaceholder}>
-                      <Text style={styles.chartPlaceholderText}>Chart rendering (Recharts/SVG) will be implemented</Text>
-                    </View>
-                  </View>
-                ) : (
-                  <Text style={styles.emptyText}>No marked attendance to chart for this period.</Text>
-                )}
-              </SchoolersCard>
-            </View>
+                        <Text
+                          style={[
+                            styles.trendValue,
+                            {color: colors.text, fontSize: typography.sizes.meta},
+                          ]}>
+                          {formatPercent(month.percentage)}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text
+                  style={[
+                    styles.emptyText,
+                    {color: colors.textMuted, fontSize: typography.sizes.sm},
+                  ]}>
+                  No marked attendance to chart for this period.
+                </Text>
+              )}
+            </SchoolersCard>
           </View>
         </>
       )}
@@ -474,83 +864,84 @@ export function ParentAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  scrollView: {flex: 1, backgroundColor: '#f5f5f5'},
+  scrollView: {flex: 1},
   content: {padding: 16, paddingBottom: 32},
-  header: {
+  header: {marginBottom: 20},
+  headerLeft: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  headerTitle: {fontWeight: '700'},
+  headerSubtitle: {marginTop: 4},
+  headerControls: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 20,
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    marginTop: 10,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  headerTitle: {fontSize: 24, fontWeight: '700'},
-  headerSubtitle: {fontSize: 14, color: '#666', marginTop: 2},
-  headerControls: {flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8},
-  headerField: {minWidth: 180},
-  headerLabel: {fontSize: 12, color: '#888', marginBottom: 4},
-  downloadButton: {marginTop: 20},
-  emptyCard: {marginTop: 20},
+  headerField: {minWidth: 160, flexGrow: 1},
+  headerLabel: {marginBottom: 4},
+  downloadButton: {marginTop: 2},
   spinner: {marginTop: 40},
-  errorContainer: {marginBottom: 16},
-  warningBanner: {marginBottom: 16},
+  errorState: {marginBottom: 12},
   summaryGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 20,
+    marginBottom: 16,
   },
-  summaryCard: {
-    flex: 1,
-    minWidth: 150,
-    padding: 16,
-  },
-  overall: {
-    minWidth: '100%',
-  },
+  summaryCard: {flexGrow: 1, flexBasis: 160},
+  overallRingRow: {flexDirection: 'row', alignItems: 'center', gap: 14},
   overallRing: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringText: {fontWeight: '700'},
+  overallMeta: {flex: 1, gap: 8},
+  statLabel: {},
+  overallBadges: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    marginBottom: 12,
+    gap: 8,
+    flexWrap: 'wrap',
   },
-  ringText: {fontSize: 28, fontWeight: '700'},
-  overallMeta: {gap: 8},
-  statLabel: {fontSize: 13, color: '#666'},
-  statValue: {fontSize: 24, fontWeight: '700'},
-  statDetail: {fontSize: 12, color: '#888'},
-  overallBadges: {flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap'},
-  gradeBadge: {fontSize: 14, fontWeight: '600'},
-  deltaChip: {flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12},
-  deltaUp: {backgroundColor: '#d4edda'},
-  deltaDown: {backgroundColor: '#f8d7da'},
-  deltaText: {fontSize: 12, fontWeight: '600', color: '#fff'},
-  statHeader: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8},
-  statIconPresent: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#d4edda', justifyContent: 'center', alignItems: 'center'},
-  statIconAbsent: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#f8d7da', justifyContent: 'center', alignItems: 'center'},
-  statIconLeave: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#fff3cd', justifyContent: 'center', alignItems: 'center'},
-  statIconWorking: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#cce5ff', justifyContent: 'center', alignItems: 'center'},
-  dashboard: {flexDirection: 'row', gap: 16},
-  dashboardMain: {flex: 1, minWidth: 0},
-  dashboardSide: {width: 280},
-  panelCard: {marginBottom: 16},
-  cardHeader: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12},
-  cardTitle: {fontSize: 16, fontWeight: '600', flexDirection: 'row', alignItems: 'center'},
-  latestBadge: {fontSize: 14, fontWeight: '600'},
-  distributionBody: {gap: 8},
-  distributionLegend: {gap: 6},
+  deltaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  deltaText: {fontWeight: '600'},
+  statHeader: {flexDirection: 'row', alignItems: 'center', marginBottom: 8},
+  statIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  statValue: {fontWeight: '700'},
+  dashboard: {flexDirection: 'column'},
+  panelCard: {marginBottom: 4},
+  distributionLegend: {},
   distributionItem: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  legendIcon: {minWidth: 80},
-  legendName: {flex: 1, fontSize: 13},
-  legendValue: {fontSize: 13, fontWeight: '600'},
-  legendPercent: {fontSize: 12, color: '#888'},
-  emptyText: {textAlign: 'center', color: '#888', padding: 20},
-  chartBox: {height: 160},
-  chartPlaceholder: {flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8f9fa', borderRadius: 8},
-  chartPlaceholderText: {fontSize: 12, color: '#888', textAlign: 'center', padding: 16},
+  legendBadge: {minWidth: 84},
+  legendValue: {fontWeight: '600'},
+  legendPercent: {},
+  emptyText: {textAlign: 'center', padding: 16},
+  trendList: {},
+  trendRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  trendLabel: {width: 68},
+  trendTrack: {
+    flex: 1,
+    height: 10,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  trendFill: {height: 10, borderRadius: 5},
+  trendValue: {width: 52, textAlign: 'right', fontWeight: '600'},
 });
 
 export default ParentAttendanceScreen;

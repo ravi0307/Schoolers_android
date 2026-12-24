@@ -1,309 +1,454 @@
-import React from 'react';
-import {View, Text, TouchableOpacity, StyleSheet} from 'react-native';
+import React, {useEffect, useMemo, useState} from 'react';
+import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react-native';
 import {
+  SchoolersBadge,
   SchoolersButton,
   SchoolersCard,
   SchoolersDropdown,
-  SchoolersBadge,
-} from '@/design-system/components';
-import {useTheme} from '@/design-system/theme';
+  useTheme,
+} from '@/design-system';
+import {formatDate, localDateKey, parseIsoDate, todayIso} from '@/shared/format';
 import type {ParentAttendanceRecord} from '../types';
 import {
-  formatDate,
-  localDateKey,
-  todayIso,
-  parseIsoDate,
-  formatClock,
-} from '@/shared/format';
-import {
-  CalendarDayStatus,
-  getCalendarDayStatus,
-  buildMonthGrid,
-  generateAcademicYearMonthOptions,
   ATTENDANCE_STATUS_LABELS,
   ATTENDANCE_STATUS_TONES,
+  buildMonthGrid,
+  generateAcademicYearMonthOptions,
+  getCalendarDayStatus,
+  monthKeyOf,
+  normalizeAttendanceStatus,
+  parseMonthKey,
+  type BadgeTone,
+  type CalendarDayStatus,
 } from '../utils';
 
 interface ParentAttendanceCalendarProps {
   records: ParentAttendanceRecord[];
   leaveMap: Map<string, unknown>;
+  unresolvedLeaveMap?: Map<string, unknown>;
   holidayMap: Map<string, unknown>;
   yearStart: string | null;
   yearEnd: string | null;
-  selectedChildName: string;
-  onSelectDate: (dateKey: string, record: ParentAttendanceRecord | null) => void;
   selectedDateKey: string | null;
+  onSelectDate: (dateKey: string) => void;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS_FULL = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
 
-function getStatusConfig(status: CalendarDayStatus) {
-  const configs: Record<CalendarDayStatus, {label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'neutral' | 'info'; icon: React.ReactNode}> = {
-    Present: {label: 'Present', tone: 'success', icon: <Text>✓</Text>},
-    Absent: {label: 'Absent', tone: 'danger', icon: <Text>✗</Text>},
-    Leave: {label: 'Leave', tone: 'warning', icon: <Text>🏖</Text>},
-    'Half Day': {label: 'Half Day', tone: 'info', icon: <Text>½</Text>},
-    Holiday: {label: 'Holiday', tone: 'neutral', icon: <Text>🎉</Text>},
-    Future: {label: 'Future', tone: 'neutral', icon: <Text>→</Text>},
-    Weekend: {label: 'Weekend', tone: 'neutral', icon: <Text>🏠</Text>},
-    'Not Marked': {label: 'Not Marked', tone: 'neutral', icon: <Text>?</Text>},
-  };
-  return configs[status] || configs['Not Marked'];
+function focusMonthOf(
+  yearStart: string | null,
+  yearEnd: string | null,
+): {year: number; month: number} {
+  const now = new Date();
+  if (yearStart) {
+    const start = parseIsoDate(yearStart);
+    const end = yearEnd ? parseIsoDate(yearEnd) : start;
+    if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+      const focus = now >= start && now <= end ? now : start;
+      return {year: focus.getFullYear(), month: focus.getMonth()};
+    }
+  }
+  return {year: now.getFullYear(), month: now.getMonth()};
 }
 
 export function ParentAttendanceCalendar({
   records,
   leaveMap,
+  unresolvedLeaveMap,
   holidayMap,
   yearStart,
   yearEnd,
-  onSelectDate,
   selectedDateKey,
-}: ParentAttendanceCalendarProps) {
-  const {colors} = useTheme();
-  const [calYear, setCalYear] = React.useState(new Date().getFullYear());
-  const [calMonth, setCalMonth] = React.useState(new Date().getMonth());
+  onSelectDate,
+}: ParentAttendanceCalendarProps): React.JSX.Element {
+  const {colors, spacing, typography} = useTheme();
   const todayKey = todayIso();
+  const initial = focusMonthOf(yearStart, yearEnd);
+  const [calYear, setCalYear] = useState(initial.year);
+  const [calMonth, setCalMonth] = useState(initial.month);
+
+  // Jump the calendar to the selected academic year when it changes.
+  useEffect(() => {
+    const focus = focusMonthOf(yearStart, yearEnd);
+    setCalYear(focus.year);
+    setCalMonth(focus.month);
+  }, [yearStart, yearEnd]);
 
   const startKey = yearStart ? localDateKey(parseIsoDate(yearStart)) : '';
 
-  const attendanceByDate = React.useMemo(() => {
-    const map = new Map<string, {status: string; check_in?: string; check_out?: string; remarks?: string; recorded_by_name?: string}>();
+  const attendanceByDate = useMemo(() => {
+    const map = new Map<string, ParentAttendanceRecord>();
     for (const row of records) {
       const key = localDateKey(parseIsoDate(row.date));
       if (!key || map.has(key)) continue;
-      map.set(key, {status: row.status, check_in: row.check_in || undefined, check_out: row.check_out || undefined, remarks: row.remarks || undefined, recorded_by_name: row.recorded_by_name || undefined});
+      map.set(key, row);
     }
     return map;
   }, [records]);
 
-  const calendarDays = React.useMemo(() =>
-    buildMonthGrid(calYear, calMonth).map((date) => {
-      const key = localDateKey(date);
-      return {
-        key,
-        dayNumber: date.getDate(),
-        inMonth: date.getMonth() === calMonth,
-        disabled: date.getMonth() !== calMonth || (startKey && key < startKey),
-        isToday: key === todayKey,
-        status: getCalendarDayStatus(key, attendanceByDate, leaveMap, holidayMap, todayKey),
-      };
-    }), [calYear, calMonth, attendanceByDate, leaveMap, holidayMap, todayKey, startKey]
+  const calendarDays = useMemo(
+    () =>
+      buildMonthGrid(calYear, calMonth).map(date => {
+        const key = localDateKey(date);
+        return {
+          key,
+          dayNumber: date.getDate(),
+          inMonth: date.getMonth() === calMonth,
+          disabled:
+            date.getMonth() !== calMonth || (Boolean(startKey) && key < startKey),
+          isToday: key === todayKey,
+          status: getCalendarDayStatus(
+            key,
+            attendanceByDate,
+            leaveMap,
+            holidayMap,
+            todayKey,
+          ),
+        };
+      }),
+    [
+      calYear,
+      calMonth,
+      attendanceByDate,
+      leaveMap,
+      holidayMap,
+      todayKey,
+      startKey,
+    ],
   );
 
-  const monthKey = `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
-  const monthLabel = `${MONTHS_FULL[calMonth]} ${calYear}`;
-
-  const calendarMonthOptions = React.useMemo(() => {
-    const options: {key: string; label: string}[] = [];
-    if (yearStart && yearEnd) {
-      const academicOptions = generateAcademicYearMonthOptions(yearStart, yearEnd);
-      options.push(...academicOptions);
+  const monthKey = monthKeyOf(calYear, calMonth);
+  const calendarMonthOptions = useMemo(() => {
+    const options = generateAcademicYearMonthOptions(yearStart, yearEnd);
+    if (options.length) {
+      return options;
     }
-    if (!options.some((o) => o.key === monthKey)) {
-      options.push({key: monthKey, label: monthLabel});
-    }
-    return options.sort((a, b) => a.key.localeCompare(b.key));
-  }, [yearStart, yearEnd, monthKey, monthLabel]);
-
-  React.useEffect(() => {
-    const days = calendarDays.filter((day) => !day.disabled);
-    if (days.some((day) => day.key === selectedDateKey)) return;
-    const recorded = days.filter((day) => attendanceByDate.has(day.key)).pop();
-    if (recorded) {
-      setCalYear(parseIsoDate(recorded.key).getFullYear());
-      setCalMonth(parseIsoDate(recorded.key).getMonth());
-    }
-  }, [calendarDays, attendanceByDate, selectedDateKey]);
-
-  const handleMonthSelect = (key: string) => {
-    const [year, month] = key.split('-').map(Number);
-    if (!year || !month) return;
-    setCalYear(year);
-    setCalMonth(month - 1);
-  };
+    return [{key: monthKey, label: formatDate(`${monthKey}-01`, 'MMMM yyyy')}];
+  }, [yearStart, yearEnd, monthKey]);
 
   const goToPreviousMonth = () => {
     if (calMonth === 0) {
       setCalMonth(11);
-      setCalYear((y) => y - 1);
+      setCalYear(y => y - 1);
     } else {
-      setCalMonth((m) => m - 1);
+      setCalMonth(m => m - 1);
     }
   };
 
   const goToNextMonth = () => {
     if (calMonth === 11) {
       setCalMonth(0);
-      setCalYear((y) => y + 1);
+      setCalYear(y => y + 1);
     } else {
-      setCalMonth((m) => m + 1);
+      setCalMonth(m => m + 1);
     }
   };
 
-  const selectedRecord = selectedDateKey ? attendanceByDate.get(selectedDateKey) || null : null;
-  const selectedStatus = selectedDateKey
-    ? getCalendarDayStatus(selectedDateKey, attendanceByDate, leaveMap, holidayMap, todayKey)
+  const handleMonthSelect = (key: string) => {
+    const parsed = parseMonthKey(key);
+    if (!parsed) return;
+    setCalYear(parsed.year);
+    setCalMonth(parsed.monthIndex);
+  };
+
+  const selectedStatus: CalendarDayStatus | null = selectedDateKey
+    ? getCalendarDayStatus(
+        selectedDateKey,
+        attendanceByDate,
+        leaveMap,
+        holidayMap,
+        todayKey,
+      )
     : null;
+  const selectedRecord = selectedDateKey
+    ? attendanceByDate.get(selectedDateKey) ?? null
+    : null;
+  const selectedHoliday = selectedDateKey
+    ? (holidayMap.get(selectedDateKey) as
+        | {occasion?: string; name?: string}
+        | undefined)
+    : undefined;
+  const selectedLeave = selectedDateKey
+    ? (leaveMap.get(selectedDateKey) as {reason?: string} | undefined)
+    : undefined;
+
+  const toneColor = (tone: BadgeTone): string => {
+    switch (tone) {
+      case 'success':
+        return colors.success;
+      case 'danger':
+        return colors.danger;
+      case 'warning':
+        return colors.warning;
+      case 'info':
+        return colors.infoDark;
+      case 'primary':
+        return colors.primary;
+      default:
+        return colors.neutral500;
+    }
+  };
 
   return (
     <SchoolersCard title="Attendance Calendar" style={styles.card}>
       <View style={styles.header}>
         <View style={styles.calendarNav}>
           <SchoolersButton
-            label=""
-            variant="subtle"
+            label="Prev"
+            variant="outline"
             size="compact"
-            leftIcon={<ChevronLeft size={18} color={colors.text} />}
+            leftIcon={<ChevronLeft size={16} color={colors.primary} />}
             onPress={goToPreviousMonth}
             accessibilityLabel="Previous month"
           />
           <SchoolersButton
-            label=""
-            variant="subtle"
+            label="Next"
+            variant="outline"
             size="compact"
-            leftIcon={<ChevronRight size={18} color={colors.text} />}
+            rightIcon={<ChevronRight size={16} color={colors.primary} />}
             onPress={goToNextMonth}
             accessibilityLabel="Next month"
           />
+        </View>
+        <View style={styles.monthSelect}>
           <SchoolersDropdown
             value={monthKey}
-            options={calendarMonthOptions.map((o) => ({value: o.key, label: o.label}))}
+            options={calendarMonthOptions.map(option => ({
+              value: option.key,
+              label: option.label,
+            }))}
             onChange={handleMonthSelect}
             placeholder="Select month"
           />
         </View>
       </View>
 
-      <View style={styles.calendarBody}>
+      <View style={[styles.calendarBody, {gap: spacing.space4}]}>
         <View style={styles.calendarMain}>
-          <View style={styles.dayNames} accessibility-hidden={true}>
-            {WEEKDAYS.map((day) => (
-              <Text key={day} style={styles.dayName}>{day}</Text>
+          <View style={styles.dayNames} accessibilityElementsHidden>
+            {WEEKDAYS.map(day => (
+              <Text
+                key={day}
+                style={[
+                  styles.dayName,
+                  {color: colors.textMuted, fontSize: typography.sizes.xs},
+                ]}>
+                {day}
+              </Text>
             ))}
           </View>
           <View style={styles.calendarGrid}>
-            {calendarDays.map((day) => {
-              const config = getStatusConfig(day.status);
+            {calendarDays.map(day => {
               const isSelected = selectedDateKey === day.key;
+              const tone = ATTENDANCE_STATUS_TONES[day.status] ?? 'neutral';
               return (
                 <TouchableOpacity
                   key={day.key}
                   style={[
                     styles.calendarDay,
                     !day.inMonth && styles.calendarDayOutside,
-                    day.isToday && styles.calendarDayToday,
-                    isSelected && styles.calendarDaySelected,
+                    day.isToday && {
+                      borderWidth: 2,
+                      borderColor: colors.primary,
+                    },
+                    isSelected && {backgroundColor: colors.primary},
                     day.disabled && styles.calendarDayDisabled,
                   ]}
-                  onPress={() => !day.disabled && onSelectDate(day.key, attendanceByDate.has(day.key) ? records.find(r => localDateKey(parseIsoDate(r.date)) === day.key) || null : null)}
-                  disabled={!!day.disabled}
-                  accessibility-label={`${formatDate(localDateKey(parseIsoDate(day.key)), 'MMMM d, yyyy')}: ${day.status}`}
-                  accessibility-selected={isSelected}
-                >
-                  <Text style={styles.calendarDayNumber}>{day.dayNumber}</Text>
-                  {config.icon}
+                  onPress={() => !day.disabled && onSelectDate(day.key)}
+                  disabled={day.disabled}
+                  accessibilityLabel={`${formatDate(
+                    day.key,
+                    'MMMM d, yyyy',
+                  )}: ${day.status}`}
+                  accessibilityState={{selected: isSelected}}>
+                  <Text
+                    style={[
+                      styles.calendarDayNumber,
+                      {
+                        color: isSelected ? colors.white : colors.text,
+                        fontSize: typography.sizes.meta,
+                      },
+                    ]}>
+                    {day.dayNumber}
+                  </Text>
+                  {day.status !== 'Not Marked' &&
+                  day.status !== 'Future' &&
+                  day.status !== 'Weekend' ? (
+                    <View
+                      style={[
+                        styles.dayDot,
+                        {backgroundColor: toneColor(tone)},
+                      ]}
+                    />
+                  ) : null}
                 </TouchableOpacity>
               );
             })}
           </View>
         </View>
 
-        <View style={styles.dayPanel}>
-          {selectedRecord ? (
+        <View
+          style={[
+            styles.dayPanel,
+            {borderLeftColor: colors.borderSoft, paddingLeft: spacing.space3},
+          ]}>
+          {selectedDateKey && selectedStatus ? (
             <>
               <View style={styles.dayPanelHeader}>
-                <Text style={styles.dayPanelTitle}>
-                  <Calendar size={16} color={colors.text} style={{marginRight: 6}} />
-                  {formatDate(localDateKey(parseIsoDate(selectedDateKey!)), 'MMMM d, yyyy')} – Details
+                <Calendar size={16} color={colors.text} />
+                <Text
+                  style={[
+                    styles.dayPanelTitle,
+                    {color: colors.text, fontSize: typography.sizes.sm},
+                  ]}>
+                  {formatDate(selectedDateKey, 'MMMM d, yyyy')} – Details
                 </Text>
               </View>
               <View style={styles.dayPanelStatus}>
                 <SchoolersBadge
-                  label={selectedStatus!}
-                  tone={getStatusConfig(selectedStatus!).tone}
+                  label={
+                    ATTENDANCE_STATUS_LABELS[selectedStatus] ?? selectedStatus
+                  }
+                  tone={ATTENDANCE_STATUS_TONES[selectedStatus] ?? 'neutral'}
+                  size="sm"
                 />
               </View>
-              <View style={styles.dayMeta}>
-                <View style={styles.dayMetaRow}>
-                  <Text style={styles.dayMetaLabel}>Status</Text>
-                  <Text style={styles.dayMetaValue}>{selectedRecord.status}</Text>
+              {selectedRecord ? (
+                <View style={styles.dayMeta}>
+                  <View style={styles.dayMetaRow}>
+                    <Text
+                      style={{
+                        color: colors.textMuted,
+                        fontSize: typography.sizes.meta,
+                      }}>
+                      Register status
+                    </Text>
+                    <Text
+                      style={{
+                        color: colors.text,
+                        fontSize: typography.sizes.meta,
+                        fontWeight: typography.weights.semibold,
+                      }}>
+                      {normalizeAttendanceStatus(selectedRecord.status) ??
+                        selectedRecord.status}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.dayMetaRow}>
-                  <Text style={styles.dayMetaLabel}>Check-in</Text>
-                  <Text style={styles.dayMetaValue}>{formatClock(selectedRecord.check_in)}</Text>
-                </View>
-                <View style={styles.dayMetaRow}>
-                  <Text style={styles.dayMetaLabel}>Check-out</Text>
-                  <Text style={styles.dayMetaValue}>{formatClock(selectedRecord.check_out)}</Text>
-                </View>
-                <View style={styles.dayMetaRow}>
-                  <Text style={styles.dayMetaLabel}>Remarks</Text>
-                  <Text style={styles.dayMetaValue}>{selectedRecord.remarks || '—'}</Text>
-                </View>
-                <View style={styles.dayMetaRow}>
-                  <Text style={styles.dayMetaLabel}>Recorded by</Text>
-                  <Text style={styles.dayMetaValue}>{selectedRecord.recorded_by_name || '—'}</Text>
-                </View>
-              </View>
-              {selectedStatus === 'Holiday' && (
-                <Text style={styles.dayMetaNote}>
-                  School holiday. Holidays are excluded from attendance totals.
+              ) : null}
+              {selectedStatus === 'Holiday' ? (
+                <Text
+                  style={[
+                    styles.dayMetaNote,
+                    {
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}>
+                  {selectedHoliday?.occasion ||
+                    selectedHoliday?.name ||
+                    'School holiday'}
+                  . Holidays are excluded from attendance totals.
                 </Text>
-              )}
-              {selectedStatus === 'Leave' && (
-                <Text style={styles.dayMetaNote}>
-                  Approved leave is shown separately. This day is not counted as an absence.
+              ) : null}
+              {selectedStatus === 'Leave' ? (
+                <Text
+                  style={[
+                    styles.dayMetaNote,
+                    {
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}>
+                  {selectedLeave
+                    ? `Approved leave${
+                        selectedLeave.reason
+                          ? `: ${selectedLeave.reason}`
+                          : ''
+                      }. This day is not counted as an absence.`
+                    : unresolvedLeaveMap?.has(selectedDateKey)
+                    ? 'An approved leave request could not be confirmed for this child. This day is not counted as an absence.'
+                    : 'The attendance register marks this day as on leave. This day is not counted as an absence.'}
                 </Text>
-              )}
-              {selectedStatus === 'Future' && (
-                <Text style={styles.dayMetaNote}>
-                  This date has not happened yet, so it is never counted as an absence.
+              ) : null}
+              {selectedStatus === 'Future' ? (
+                <Text
+                  style={[
+                    styles.dayMetaNote,
+                    {
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}>
+                  This date has not happened yet, so it is never counted as an
+                  absence.
                 </Text>
-              )}
-              {selectedStatus === 'Weekend' && (
-                <Text style={styles.dayMetaNote}>
-                  Weekends are not school days and are excluded from attendance totals.
+              ) : null}
+              {selectedStatus === 'Weekend' ? (
+                <Text
+                  style={[
+                    styles.dayMetaNote,
+                    {
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}>
+                  Weekends are not school days and are excluded from attendance
+                  totals.
                 </Text>
-              )}
-              {selectedStatus === 'Not Marked' && (
-                <Text style={styles.dayMetaNote}>
+              ) : null}
+              {selectedStatus === 'Not Marked' ? (
+                <Text
+                  style={[
+                    styles.dayMetaNote,
+                    {
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}>
                   The register has not been marked for this school day yet.
                 </Text>
-              )}
+              ) : null}
             </>
           ) : (
-            <Text style={styles.dayPanelEmpty}>Select a day to see details</Text>
+            <Text
+              style={[
+                styles.dayPanelEmpty,
+                {color: colors.textMuted, fontSize: typography.sizes.sm},
+              ]}>
+              Select a day to see details
+            </Text>
           )}
         </View>
       </View>
 
-      <View style={styles.legend}>
-        <Text style={styles.legendTitle}>Legend</Text>
+      <View
+        style={[
+          styles.legend,
+          {
+            borderTopColor: colors.borderSoft,
+            marginTop: spacing.space3,
+            paddingTop: spacing.space3,
+          },
+        ]}>
+        <Text
+          style={[
+            styles.legendTitle,
+            {color: colors.text, fontSize: typography.sizes.sm},
+          ]}>
+          Legend
+        </Text>
         <View style={styles.legendItems}>
-          {(Object.keys(ATTENDANCE_STATUS_LABELS) as Array<keyof typeof ATTENDANCE_STATUS_LABELS>).map((status) => (
-            <View key={status} style={styles.legendItem}>
-              <SchoolersBadge
-                label={status}
-                tone={ATTENDANCE_STATUS_TONES[status] as any}
-                size="sm"
-              />
-            </View>
+          {(
+            ['Present', 'Absent', 'Half Day', 'Leave', 'Holiday'] as const
+          ).map(status => (
+            <SchoolersBadge
+              key={status}
+              label={ATTENDANCE_STATUS_LABELS[status]}
+              tone={ATTENDANCE_STATUS_TONES[status]}
+              size="sm"
+            />
           ))}
-          <View style={styles.legendItem}>
-            <SchoolersBadge label="Holiday" tone="neutral" size="sm" />
-          </View>
-          <View style={styles.legendItem}>
-            <SchoolersBadge label="Weekend" tone="neutral" size="sm" />
-          </View>
-          <View style={styles.legendItem}>
-            <SchoolersBadge label="Not Marked" tone="neutral" size="sm" />
-          </View>
         </View>
       </View>
     </SchoolersCard>
@@ -316,128 +461,68 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
   },
   calendarNav: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
+  monthSelect: {minWidth: 170, flexGrow: 1},
   calendarBody: {
     flexDirection: 'row',
-    gap: 16,
+    flexWrap: 'wrap',
   },
-  calendarMain: {
-    flex: 1,
-  },
+  calendarMain: {flex: 1, minWidth: 260},
   dayNames: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    marginBottom: 6,
   },
   dayName: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#888',
-    width: 36,
+    width: 40,
     textAlign: 'center',
+    fontWeight: '600',
   },
   calendarGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-around',
   },
   calendarDay: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
     marginVertical: 2,
   },
-  calendarDayOutside: {
-    opacity: 0.4,
-  },
-  calendarDayToday: {
-    borderWidth: 2,
-    borderColor: '#007AFF',
-  },
-  calendarDaySelected: {
-    backgroundColor: '#007AFF',
-  },
-  calendarDayDisabled: {
-    opacity: 0.3,
-  },
-  calendarDayNumber: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
+  calendarDayOutside: {opacity: 0.4},
+  calendarDayDisabled: {opacity: 0.3},
+  calendarDayNumber: {fontWeight: '500'},
+  dayDot: {width: 5, height: 5, borderRadius: 3, marginTop: 1},
   dayPanel: {
-    width: 200,
-    padding: 12,
+    width: 220,
     borderLeftWidth: 1,
-    borderLeftColor: '#eee',
   },
   dayPanelHeader: {
-    marginBottom: 12,
-  },
-  dayPanelTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  dayPanelStatus: {
-    marginBottom: 12,
-  },
-  dayMeta: {
-    gap: 8,
-  },
-  dayMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  dayMetaLabel: {
-    fontSize: 13,
-    color: '#666',
-  },
-  dayMetaValue: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  dayMetaNote: {
-    marginTop: 12,
-    fontSize: 12,
-    color: '#888',
-    lineHeight: 18,
-  },
-  dayPanelEmpty: {
-    textAlign: 'center',
-    color: '#888',
-    marginTop: 40,
-  },
-  legend: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#eee',
-  },
-  legendTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  legendItems: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  legendItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
+    marginBottom: 10,
   },
-  legendBadge: {
-    fontSize: 11,
+  dayPanelTitle: {fontWeight: '600', flexShrink: 1},
+  dayPanelStatus: {marginBottom: 10, alignItems: 'flex-start'},
+  dayMeta: {gap: 6},
+  dayMetaRow: {flexDirection: 'row', justifyContent: 'space-between'},
+  dayMetaNote: {marginTop: 10, lineHeight: 17},
+  dayPanelEmpty: {textAlign: 'center', marginTop: 40},
+  legend: {
+    borderTopWidth: 1,
   },
+  legendTitle: {fontWeight: '600', marginBottom: 8},
+  legendItems: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
 });
 
 export default ParentAttendanceCalendar;

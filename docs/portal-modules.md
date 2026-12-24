@@ -3,6 +3,11 @@
 Implemented in Phase 4: portal drawer navigation + My Profile (all roles) +
 Parent Announcements + Parent & Teacher Notifications.
 
+> **Phase 5 update:** Attendance is now implemented for parent, teacher and
+> admin/sub-admin and appears in the drawer for those roles. See
+> `docs/attendance.md` for the full module documentation; the Phase 4 notes
+> below remain accurate for the modules they cover.
+
 ## Navigation & drawer
 
 `PortalShell` renders a shared header, slide-in drawer and content area. The
@@ -11,10 +16,10 @@ drawer lists only modules from `portalRegistry.ts` whose `status ===
 
 | Role | Drawer entries (implemented) |
 |---|---|
-| `parent` | Home, **Announcements**, **Notifications**, **My Profile**, Sign out |
-| `teacher` | Home (Dashboard), **Notifications**, **My Profile**, Sign out |
+| `parent` | Home, **Announcements**, **Notifications**, **Attendance** (Phase 5), **My Profile**, Sign out |
+| `teacher` | Home (Dashboard), **Notifications**, **Attendance** (Phase 5), **My Profile**, Sign out |
 | `staff` | Home (Broadcast), **My Profile**, Sign out |
-| `admin` / `subadmin` | Home (Dashboard), **My Profile**, Sign out |
+| `admin` / `subadmin` | Home (Dashboard), **Attendance** (Phase 5, staff), **My Profile**, Sign out |
 | `pilot` | Home (Vehicle Status), **My Profile**, Sign out |
 | `master` / `submaster` | Home (Schools), **My Profile**, Sign out |
 

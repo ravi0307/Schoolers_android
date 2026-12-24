@@ -1,362 +1,705 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {View, Text, ScrollView, StyleSheet, Alert} from 'react-native';
-import {CalendarCheck2, Calendar, RefreshCw, CheckCircle2, XCircle} from 'lucide-react-native';
-import * as attendanceApi from '../api';
-import type {StaffAttendanceRecord} from '../types';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Calendar,
+  CalendarCheck2,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Users,
+  XCircle,
+} from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
 import {
-  SchoolersCard,
+  SchoolersBadge,
   SchoolersButton,
+  SchoolersCard,
+  SchoolersDatePicker,
   SchoolersDropdown,
-  SchoolersLoader,
   SchoolersEmptyState,
   SchoolersErrorState,
-  SchoolersBadge,
   SchoolersInput,
-} from '@/design-system/components';
-import {useTheme} from '@/design-system/theme';
-import {todayIso, formatClock} from '@/shared/format';
-import {ATTENDANCE_STATUS_TONES} from '../utils';
+  SchoolersLoader,
+  getInitials,
+  useTheme,
+} from '@/design-system';
+import {FormBanner, type FormBannerTone} from '@/shared/components/FormBanner';
+import {formatClock, formatDate, todayIso} from '@/shared/format';
+import {
+  useMarkStaffAttendance,
+  useStaffAttendance,
+  useStaffList,
+} from '../hooks';
+import type {
+  StaffAttendanceRecord,
+  StaffRecord,
+} from '../types';
+import {ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_TONES} from '../utils';
 
-const STAFF_STATUSES = ['Present', 'Absent', 'On leave', 'Half day'];
+type StaffStatus = 'Present' | 'Absent' | 'On leave' | 'Half day';
 
-export function AdminAttendanceScreen() {
-  const {colors} = useTheme();
+const STAFF_STATUSES: StaffStatus[] = [
+  'Present',
+  'Absent',
+  'On leave',
+  'Half day',
+];
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
-  const [selectedDate, setSelectedDate] = useState(todayIso());
-  const [staffAttendance, setStaffAttendance] = useState<StaffAttendanceRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+interface StaffEditDraft {
+  status: StaffStatus;
+  checkIn: string;
+  checkOut: string;
+  remarks: string;
+}
 
-  const [staffList, setStaffList] = useState<any[]>([]);
-  const [staffLoading, setStaffLoading] = useState(false);
-  const [staffError, setStaffError] = useState<string | null>(null);
+interface Notice {
+  tone: FormBannerTone;
+  message: string;
+}
 
+const EMPTY_STAFF: StaffRecord[] = [];
+const EMPTY_STAFF_ATTENDANCE: StaffAttendanceRecord[] = [];
+
+function asStaffStatus(value: string | null | undefined): StaffStatus {
+  const normalized = String(value ?? '').trim().toLowerCase();
+  const match = STAFF_STATUSES.find(
+    status => status.toLowerCase() === normalized,
+  );
+  return match ?? 'Present';
+}
+
+function emptyDraft(): StaffEditDraft {
+  return {status: 'Present', checkIn: '', checkOut: '', remarks: ''};
+}
+
+function timeInputValue(value: string | null | undefined): string {
+  if (!value) return '';
+  const text = String(value).trim();
+  const match = /^(\d{1,2}):(\d{2})/.exec(text);
+  if (!match) return text;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
+function staffStatusBucket(
+  status: string,
+): 'present' | 'absent' | 'leave' | 'halfDay' | 'other' {
+  const value = status.trim().toLowerCase();
+  if (value === 'present') return 'present';
+  if (value === 'absent') return 'absent';
+  if (value === 'on leave' || value === 'on_leave' || value === 'leave') {
+    return 'leave';
+  }
+  if (value === 'half day' || value === 'half_day' || value === 'halfday') {
+    return 'halfDay';
+  }
+  return 'other';
+}
+
+export function AdminAttendanceScreen(): React.JSX.Element {
+  const {colors, spacing, typography, radii} = useTheme();
+  const todayKey = todayIso();
+
+  const [selectedDate, setSelectedDate] = useState(todayKey);
   const [editingStaffId, setEditingStaffId] = useState<number | null>(null);
-  const [editingStatus, setEditingStatus] = useState<string>('Present');
-  const [editingCheckIn, setEditingCheckIn] = useState<string>('');
-  const [editingCheckOut, setEditingCheckOut] = useState<string>('');
-  const [editingRemarks, setEditingRemarks] = useState<string>('');
+  const [draft, setDraft] = useState<StaffEditDraft>(emptyDraft);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const staffListQuery = useStaffList();
+  const attendanceParams = useMemo(
+    () => ({date_from: selectedDate, date_to: selectedDate}),
+    [selectedDate],
+  );
+  const attendanceQuery = useStaffAttendance(attendanceParams);
+  const markMutation = useMarkStaffAttendance();
+
+  const staffList = staffListQuery.data ?? EMPTY_STAFF;
+  const activeStaff = useMemo(
+    () => staffList.filter(staff => staff.is_active),
+    [staffList],
+  );
+  const attendanceRows = attendanceQuery.data ?? EMPTY_STAFF_ATTENDANCE;
+
+  const attendanceMap = useMemo(() => {
+    const map = new Map<number, StaffAttendanceRecord>();
+    for (const record of attendanceRows) {
+      map.set(record.staff_id, record);
+    }
+    return map;
+  }, [attendanceRows]);
+
   useEffect(() => {
-    loadStaffAttendance();
-    loadStaffList();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setEditingStaffId(null);
+    setDraft(emptyDraft());
+    setEditError(null);
+    setNotice(null);
   }, [selectedDate]);
 
-  const loadStaffAttendance = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await attendanceApi.getStaffAttendance({
-        date_from: selectedDate,
-        date_to: selectedDate,
-      });
-      setStaffAttendance(data || []);
-    } catch (err) {
-      setError(apiErrorMessage(err));
-    } finally {
-      setLoading(false);
+  const summary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
+    let leave = 0;
+    let halfDay = 0;
+    let marked = 0;
+    for (const staff of activeStaff) {
+      const record = attendanceMap.get(staff.staff_id);
+      if (!record) continue;
+      marked += 1;
+      const bucket = staffStatusBucket(String(record.status || ''));
+      if (bucket === 'present') present += 1;
+      else if (bucket === 'absent') absent += 1;
+      else if (bucket === 'leave') leave += 1;
+      else if (bucket === 'halfDay') halfDay += 1;
     }
+    return {
+      total: activeStaff.length,
+      marked,
+      present,
+      absent,
+      leave,
+      halfDay,
+      unmarked: Math.max(0, activeStaff.length - marked),
+    };
+  }, [activeStaff, attendanceMap]);
+
+  const openEditor = (
+    staffId: number,
+    record: StaffAttendanceRecord | undefined,
+  ) => {
+    setEditingStaffId(staffId);
+    setEditError(null);
+    setNotice(null);
+    setDraft(
+      record
+        ? {
+            status: asStaffStatus(record.status),
+            checkIn: timeInputValue(record.check_in),
+            checkOut: timeInputValue(record.check_out),
+            remarks: record.remarks ?? '',
+          }
+        : emptyDraft(),
+    );
   };
 
-  const loadStaffList = async () => {
-    setStaffLoading(true);
-    setStaffError(null);
-    try {
-      // Mock data - in real app would come from API
-      setStaffList([
-        {staff_id: 1, staff_name: 'John Teacher', name: 'John Teacher', person_type: 'Teacher'},
-        {staff_id: 2, staff_name: 'Jane Admin', name: 'Jane Admin', person_type: 'Admin'},
-        {staff_id: 3, staff_name: 'Bob Support', name: 'Bob Support', person_type: 'Support Staff'},
-      ]);
-    } catch (err) {
-      setStaffError(apiErrorMessage(err));
-    } finally {
-      setStaffLoading(false);
-    }
+  const closeEditor = () => {
+    setEditingStaffId(null);
+    setDraft(emptyDraft());
+    setEditError(null);
   };
 
-  const handleMarkAttendance = async (staffId: number, status: string) => {
+  const saveStaffAttendance = async (staffId: number) => {
+    if (saving) return;
+    const checkIn = draft.checkIn.trim();
+    const checkOut = draft.checkOut.trim();
+    if (selectedDate > todayKey) {
+      setEditError('Attendance cannot be marked for a future date.');
+      return;
+    }
+    if (checkIn && !TIME_PATTERN.test(checkIn)) {
+      setEditError('Check-in must use 24-hour HH:MM format, e.g. 08:30.');
+      return;
+    }
+    if (checkOut && !TIME_PATTERN.test(checkOut)) {
+      setEditError('Check-out must use 24-hour HH:MM format, e.g. 16:30.');
+      return;
+    }
+
+    setEditError(null);
     setSaving(true);
+    setNotice(null);
     try {
-      await attendanceApi.markStaffAttendance({
+      await markMutation.mutateAsync({
         date: selectedDate,
-        entries: [{
-          staff_id: staffId,
-          status: status as any,
-          check_in: editingCheckIn || null,
-          check_out: editingCheckOut || null,
-          remarks: editingRemarks || null,
-        }],
+        entries: [
+          {
+            staff_id: staffId,
+            status: draft.status,
+            check_in: checkIn || null,
+            check_out: checkOut || null,
+            remarks: draft.remarks.trim() || null,
+          },
+        ],
       });
-      Alert.alert('Success', 'Staff attendance marked');
       setEditingStaffId(null);
-      setEditingStatus('Present');
-      setEditingCheckIn('');
-      setEditingCheckOut('');
-      setEditingRemarks('');
-      loadStaffAttendance();
+      setDraft(emptyDraft());
+      setNotice({
+        tone: 'success',
+        message: `Staff attendance saved for ${formatDate(
+          selectedDate,
+          'MMM d, yyyy',
+        )}.`,
+      });
     } catch (err) {
-      Alert.alert('Error', apiErrorMessage(err));
+      setEditError(apiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleQuickMark = async (staffId: number, status: string) => {
-    setSaving(true);
-    try {
-      await attendanceApi.markStaffAttendance({
-        date: selectedDate,
-        entries: [{
-          staff_id: staffId,
-          status: status as any,
-          check_in: null,
-          check_out: null,
-          remarks: null,
-        }],
+  const quickMarkPresent = async (staffId: number) => {
+    if (saving) return;
+    if (selectedDate > todayKey) {
+      setNotice({
+        tone: 'error',
+        message: 'Attendance cannot be marked for a future date.',
       });
-      loadStaffAttendance();
+      return;
+    }
+    setSaving(true);
+    setNotice(null);
+    try {
+      await markMutation.mutateAsync({
+        date: selectedDate,
+        entries: [
+          {
+            staff_id: staffId,
+            status: 'Present',
+            check_in: null,
+            check_out: null,
+            remarks: null,
+          },
+        ],
+      });
+      setNotice({tone: 'success', message: 'Marked present.'});
     } catch (err) {
-      Alert.alert('Error', apiErrorMessage(err));
+      setNotice({tone: 'error', message: apiErrorMessage(err)});
     } finally {
       setSaving(false);
     }
   };
 
   const refresh = () => {
-    loadStaffAttendance();
-    loadStaffList();
+    void staffListQuery.refetch();
+    void attendanceQuery.refetch();
   };
 
-  const staffAttendanceMap = useMemo(() => {
-    const map = new Map<number, StaffAttendanceRecord>();
-    for (const record of staffAttendance) {
-      map.set(record.staff_id, record);
-    }
-    return map;
-  }, [staffAttendance]);
-
-  const summary = useMemo(() => {
-    const present = staffAttendance.filter((r) => r.status === 'Present').length;
-    const absent = staffAttendance.filter((r) => r.status === 'Absent').length;
-    const leave = staffAttendance.filter((r) => r.status === 'On leave').length;
-    const halfDay = staffAttendance.filter((r) => r.status === 'Half day').length;
-    return {
-      total: staffList.length,
-      marked: staffAttendance.length,
-      present,
-      absent,
-      leave,
-      halfDay,
-      unmarked: staffList.length - staffAttendance.length,
-    };
-  }, [staffAttendance, staffList]);
+  const loading = staffListQuery.isLoading || attendanceQuery.isLoading;
+  const hasError = staffListQuery.isError || attendanceQuery.isError;
+  const dateLabel = formatDate(selectedDate, 'EEEE, MMMM d, yyyy');
 
   return (
-    <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={[styles.scrollView, {backgroundColor: colors.surface}]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <CalendarCheck2 size={26} color={colors.primary} />
-          <Text style={styles.headerTitle}>Staff Attendance</Text>
-        </View>
-        <Text style={styles.headerSubtitle}>Mark and manage staff attendance for your school.</Text>
-        <View style={styles.headerControls}>
-          <View style={styles.headerField}>
-            <Text style={styles.headerLabel}>Date</Text>
-            <SchoolersInput
-              value={selectedDate}
-              onChangeText={setSelectedDate}
-              placeholder="YYYY-MM-DD"
-            />
+        <View style={styles.headerTop}>
+          <View style={styles.headerLeft}>
+            <CalendarCheck2 size={26} color={colors.primary} />
+            <Text
+              style={[
+                styles.headerTitle,
+                {color: colors.text, fontSize: typography.sizes.pageTitle},
+              ]}>
+              Staff Attendance
+            </Text>
           </View>
           <SchoolersButton
             label="Refresh"
             variant="outline"
-            leftIcon={<RefreshCw size={15} />}
+            size="compact"
+            leftIcon={<RefreshCw size={15} color={colors.primary} />}
             onPress={refresh}
           />
         </View>
+        <Text
+          style={[
+            styles.headerSubtitle,
+            {color: colors.textMuted, fontSize: typography.sizes.sm},
+          ]}>
+          Mark and manage staff attendance for your school.
+        </Text>
+
+        <View style={[styles.headerControls, {gap: spacing.space3}]}>
+          <View style={styles.dateField}>
+            <SchoolersDatePicker
+              label="Date"
+              value={selectedDate}
+              onChange={value => {
+                if (value) setSelectedDate(value);
+              }}
+              maxDate={todayKey}
+            />
+          </View>
+          <Text
+            style={[
+              styles.dateHint,
+              {
+                color: colors.textMuted,
+                fontSize: typography.sizes.meta,
+                marginTop: spacing.space1,
+              },
+            ]}>
+            Attendance can be recorded for today or an earlier date.
+          </Text>
+        </View>
       </View>
 
-      {loading && <SchoolersLoader label="Loading attendance..." style={styles.spinner} />}
-
-      {error && (
-        <View style={styles.errorContainer}>
-          <SchoolersErrorState message={error} />
-          <SchoolersButton label="Retry" variant="outline" onPress={loadStaffAttendance} />
+      {notice ? (
+        <View style={{marginBottom: spacing.space3}}>
+          <FormBanner
+            testID="admin-attendance-notice"
+            tone={notice.tone}
+            message={notice.message}
+          />
         </View>
-      )}
+      ) : null}
 
-      {staffLoading && <SchoolersLoader label="Loading staff..." style={styles.spinner} />}
-
-      {staffError && (
-        <View style={styles.errorContainer}>
-          <SchoolersErrorState message={staffError} />
-          <SchoolersButton label="Retry" variant="outline" onPress={loadStaffList} />
+      {loading ? (
+        <SchoolersLoader
+          label="Loading staff attendance..."
+          style={styles.spinner}
+        />
+      ) : hasError ? (
+        <View style={{gap: spacing.space2}}>
+          {staffListQuery.isError ? (
+            <SchoolersErrorState
+              title="Could not load staff"
+              message={apiErrorMessage(staffListQuery.error)}
+              onRetry={() => {
+                void staffListQuery.refetch();
+              }}
+              retryLabel="Retry staff"
+            />
+          ) : null}
+          {attendanceQuery.isError ? (
+            <SchoolersErrorState
+              title="Could not load staff attendance"
+              message={apiErrorMessage(attendanceQuery.error)}
+              onRetry={() => {
+                void attendanceQuery.refetch();
+              }}
+              retryLabel="Retry attendance"
+            />
+          ) : null}
         </View>
-      )}
-
-      {!loading && !error && !staffLoading && !staffError && (
+      ) : (
         <>
-          <View style={styles.summaryGrid}>
-            <SchoolersCard style={styles.summaryCard} title="Total Staff" subtitle={String(summary.total)}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconBlue}>
-                  <CheckCircle2 size={20} color={colors.primary} />
-                </View>
+          <View style={[styles.summaryGrid, {gap: spacing.space3}]}>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Total Staff"
+              subtitle="Active">
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.primaryLight},
+                ]}>
+                <Users size={20} color={colors.primary} />
               </View>
-              <Text style={styles.statValue}>{summary.total}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.total}
+              </Text>
             </SchoolersCard>
-            <SchoolersCard style={styles.summaryCard} title="Present" subtitle={String(summary.present)}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconGreen}>
-                  <CheckCircle2 size={20} color={colors.success} />
-                </View>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Present"
+              subtitle="Today">
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.successLight},
+                ]}>
+                <CheckCircle2 size={20} color={colors.success} />
               </View>
-              <Text style={styles.statValue}>{summary.present}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.present}
+              </Text>
             </SchoolersCard>
-            <SchoolersCard style={styles.summaryCard} title="Absent" subtitle={String(summary.absent)}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconRed}>
-                  <XCircle size={20} color={colors.danger} />
-                </View>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Absent"
+              subtitle="Today">
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.errorLight},
+                ]}>
+                <XCircle size={20} color={colors.danger} />
               </View>
-              <Text style={styles.statValue}>{summary.absent}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.absent}
+              </Text>
             </SchoolersCard>
-            <SchoolersCard style={styles.summaryCard} title="On Leave" subtitle={String(summary.leave)}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconYellow}>
-                  <Calendar size={20} color={colors.warning} />
-                </View>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="On Leave"
+              subtitle="Today">
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.warningSurface},
+                ]}>
+                <Calendar size={20} color={colors.warning} />
               </View>
-              <Text style={styles.statValue}>{summary.leave}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.leave}
+              </Text>
             </SchoolersCard>
-            <SchoolersCard style={styles.summaryCard} title="Marked" subtitle={`${summary.marked} / ${summary.total}`}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconCyan}>
-                  <CalendarCheck2 size={20} color={colors.primary} />
-                </View>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Half Day"
+              subtitle="Today">
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.infoLight},
+                ]}>
+                <Clock size={20} color={colors.infoDark} />
               </View>
-              <Text style={styles.statValue}>{summary.marked} / {summary.total}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.halfDay}
+              </Text>
             </SchoolersCard>
-            <SchoolersCard style={styles.summaryCard} title="Unmarked" subtitle={String(summary.unmarked)}>
-              <View style={styles.statHeader}>
-                <View style={styles.statIconGray}>
-                  <Calendar size={20} color="#888" />
-                </View>
+            <SchoolersCard
+              style={styles.summaryCard}
+              title="Unmarked"
+              subtitle={`${summary.marked} of ${summary.total} marked`}>
+              <View
+                style={[
+                  styles.statIcon,
+                  {backgroundColor: colors.neutral100},
+                ]}>
+                <CalendarCheck2 size={20} color={colors.textMuted} />
               </View>
-              <Text style={styles.statValue}>{summary.unmarked}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  {color: colors.text, fontSize: typography.sizes.xxl},
+                ]}>
+                {summary.unmarked}
+              </Text>
             </SchoolersCard>
           </View>
 
-          <SchoolersCard style={styles.tablePanel} title={`Staff Attendance – ${selectedDate}`} subtitle="Mark attendance for each staff member">
-            {staffList.length === 0 ? (
+          <SchoolersCard
+            style={styles.panel}
+            title={`Staff Attendance – ${dateLabel}`}
+            subtitle={`${summary.marked} of ${summary.total} staff marked`}>
+            {activeStaff.length === 0 ? (
               <SchoolersEmptyState
-                title="No staff found"
-                description="No staff members are registered in this school."
+                title="No active staff found"
+                description="No active staff members are registered in this school."
               />
             ) : (
-              <View style={styles.tableContainer}>
-                <View style={styles.tableHeader}>
-                  <Text style={[styles.tableCell, styles.colStaff]}>Staff Name</Text>
-                  <Text style={[styles.tableCell, styles.colType]}>Person Type</Text>
-                  <Text style={[styles.tableCell, styles.colStatus]}>Status</Text>
-                  <Text style={[styles.tableCell, styles.colCheckIn]}>Check-in</Text>
-                  <Text style={[styles.tableCell, styles.colCheckOut]}>Check-out</Text>
-                  <Text style={[styles.tableCell, styles.colRemarks]}>Remarks</Text>
-                  <Text style={[styles.tableCell, styles.colActions]}>Actions</Text>
-                </View>
-                {staffList.map((staff) => {
-                  const record = staffAttendanceMap.get(staff.staff_id);
+              <View style={{gap: spacing.space3}}>
+                {activeStaff.map(staff => {
+                  const record = attendanceMap.get(staff.staff_id);
                   const isEditing = editingStaffId === staff.staff_id;
+                  const displayStatus = record
+                    ? ATTENDANCE_STATUS_LABELS[record.status] ?? record.status
+                    : 'Unmarked';
+                  const displayTone = record
+                    ? ATTENDANCE_STATUS_TONES[record.status] ?? 'neutral'
+                    : 'neutral';
+                  const roleLabel =
+                    staff.role_title || staff.role || staff.person_type || 'Staff';
                   return (
-                    <View key={staff.staff_id} style={styles.tableRow}>
-                      <Text style={[styles.tableCell, styles.colStaff]}>{staff.name || staff.staff_name}</Text>
-                      <Text style={[styles.tableCell, styles.colType]}>{staff.person_type || '—'}</Text>
+                    <View
+                      key={staff.staff_id}
+                      testID={`staff-attendance-card-${staff.staff_id}`}
+                      style={[
+                        styles.staffCard,
+                        {
+                          borderColor: colors.borderSoft,
+                          borderRadius: radii.lg,
+                          padding: spacing.space3,
+                        },
+                      ]}>
+                      <View style={styles.staffHeader}>
+                        <View
+                          style={[
+                            styles.avatar,
+                            {backgroundColor: colors.primaryLight},
+                          ]}>
+                          <Text
+                            style={[
+                              styles.avatarText,
+                              {color: colors.primary},
+                            ]}>
+                            {getInitials(staff.name || '?')}
+                          </Text>
+                        </View>
+                        <View style={styles.staffInfo}>
+                          <Text
+                            style={[
+                              styles.staffName,
+                              {
+                                color: colors.text,
+                                fontSize: typography.sizes.md,
+                                fontWeight: typography.weights.bold,
+                              },
+                            ]}>
+                            {staff.name}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.staffRole,
+                              {
+                                color: colors.textMuted,
+                                fontSize: typography.sizes.meta,
+                              },
+                            ]}>
+                            {roleLabel}
+                          </Text>
+                        </View>
+                        <SchoolersBadge
+                          label={displayStatus}
+                          tone={displayTone}
+                          size="sm"
+                        />
+                      </View>
+
                       {isEditing ? (
-                        <>
-                          <View style={[styles.tableCell, styles.colStatus]}>
-                            <SchoolersDropdown
-                              value={editingStatus}
-                              options={STAFF_STATUSES.map((s) => ({value: s, label: s}))}
-                              onChange={setEditingStatus}
-                            />
+                        <View style={{gap: spacing.space3, marginTop: spacing.space3}}>
+                          <SchoolersDropdown
+                            label="Status"
+                            value={draft.status}
+                            options={STAFF_STATUSES.map(status => ({
+                              value: status,
+                              label: status,
+                            }))}
+                            onChange={value =>
+                              setDraft(prev => ({
+                                ...prev,
+                                status: asStaffStatus(value),
+                              }))
+                            }
+                            disabled={saving}
+                          />
+                          <View style={[styles.timeRow, {gap: spacing.space2}]}>
+                            <View style={styles.timeField}>
+                              <SchoolersInput
+                                label="Check-in"
+                                value={draft.checkIn}
+                                onChangeText={value =>
+                                  setDraft(prev => ({...prev, checkIn: value}))
+                                }
+                                placeholder="HH:MM"
+                                autoCapitalize="none"
+                                editable={!saving}
+                              />
+                            </View>
+                            <View style={styles.timeField}>
+                              <SchoolersInput
+                                label="Check-out"
+                                value={draft.checkOut}
+                                onChangeText={value =>
+                                  setDraft(prev => ({...prev, checkOut: value}))
+                                }
+                                placeholder="HH:MM"
+                                autoCapitalize="none"
+                                editable={!saving}
+                              />
+                            </View>
                           </View>
-                          <View style={[styles.tableCell, styles.colCheckIn]}>
-                            <SchoolersInput
-                              value={editingCheckIn}
-                              onChangeText={setEditingCheckIn}
-                              placeholder="HH:MM"
-                            />
-                          </View>
-                          <View style={[styles.tableCell, styles.colCheckOut]}>
-                            <SchoolersInput
-                              value={editingCheckOut}
-                              onChangeText={setEditingCheckOut}
-                              placeholder="HH:MM"
-                            />
-                          </View>
-                          <View style={[styles.tableCell, styles.colRemarks]}>
-                            <SchoolersInput
-                              value={editingRemarks}
-                              onChangeText={setEditingRemarks}
-                              placeholder="Remarks"
-                            />
-                          </View>
-                          <View style={[styles.tableCell, styles.colActions]}>
-                            <SchoolersButton
-                              label="Save"
-                              variant="primary"
-                              size="compact"
-                              onPress={() => handleMarkAttendance(staff.staff_id, editingStatus)}
-                              disabled={saving}
-                              loading={saving}
-                            />
+                          <SchoolersInput
+                            label="Remarks"
+                            value={draft.remarks}
+                            onChangeText={value =>
+                              setDraft(prev => ({...prev, remarks: value}))
+                            }
+                            placeholder="Optional remarks"
+                            editable={!saving}
+                          />
+                          {editError ? (
+                            <FormBanner tone="error" message={editError} />
+                          ) : null}
+                          <View style={[styles.editActions, {gap: spacing.space2}]}>
                             <SchoolersButton
                               label="Cancel"
                               variant="outline"
                               size="compact"
-                              onPress={() => setEditingStaffId(null)}
+                              onPress={closeEditor}
                               disabled={saving}
                             />
-                          </View>
-                        </>
-                      ) : (
-                        <>
-                          <View style={[styles.tableCell, styles.colStatus]}>
-                            <SchoolersBadge
-                              label={record?.status || 'Unmarked'}
-                              tone={ATTENDANCE_STATUS_TONES[record?.status || ''] as any || 'neutral'}
-                            />
-                          </View>
-                          <Text style={[styles.tableCell, styles.colCheckIn]}>{formatClock(record?.check_in || null)}</Text>
-                          <Text style={[styles.tableCell, styles.colCheckOut]}>{formatClock(record?.check_out || null)}</Text>
-                          <Text style={[styles.tableCell, styles.colRemarks]}>{record?.remarks || '—'}</Text>
-                          <View style={[styles.tableCell, styles.colActions]}>
                             <SchoolersButton
-                              label="Edit"
-                              variant="outline"
+                              label="Save"
+                              variant="primary"
                               size="compact"
                               onPress={() => {
-                                setEditingStaffId(staff.staff_id);
-                                setEditingStatus(record?.status || 'Present');
-                                setEditingCheckIn(record?.check_in || '');
-                                setEditingCheckOut(record?.check_out || '');
-                                setEditingRemarks(record?.remarks || '');
+                                void saveStaffAttendance(staff.staff_id);
                               }}
+                              disabled={saving}
+                              loading={saving}
                             />
-                            {!record && (
+                          </View>
+                        </View>
+                      ) : (
+                        <>
+                          <View style={[styles.staffDetails, {marginTop: spacing.space2}]}>
+                            <Text
+                              style={[
+                                styles.staffDetailText,
+                                {
+                                  color: colors.textMuted,
+                                  fontSize: typography.sizes.meta,
+                                },
+                              ]}>
+                              Check-in: {formatClock(record?.check_in || null)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.staffDetailText,
+                                {
+                                  color: colors.textMuted,
+                                  fontSize: typography.sizes.meta,
+                                },
+                              ]}>
+                              Check-out: {formatClock(record?.check_out || null)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.staffDetailText,
+                                {
+                                  color: colors.textMuted,
+                                  fontSize: typography.sizes.meta,
+                                },
+                              ]}>
+                              Remarks: {record?.remarks || '—'}
+                            </Text>
+                          </View>
+                          <View style={[styles.cardActions, {gap: spacing.space2}]}>
+                            <SchoolersButton
+                              label={record ? 'Edit' : 'Mark attendance'}
+                              variant="outline"
+                              size="compact"
+                              onPress={() => openEditor(staff.staff_id, record)}
+                              disabled={saving}
+                            />
+                            {!record ? (
                               <SchoolersButton
                                 label="Mark Present"
                                 variant="primary"
                                 size="compact"
-                                onPress={() => handleQuickMark(staff.staff_id, 'Present')}
+                                onPress={() => {
+                                  void quickMarkPresent(staff.staff_id);
+                                }}
                                 disabled={saving}
                               />
-                            )}
+                            ) : null}
                           </View>
                         </>
                       )}
@@ -373,44 +716,62 @@ export function AdminAttendanceScreen() {
 }
 
 const styles = StyleSheet.create({
-  scrollView: {flex: 1, backgroundColor: '#f5f5f5'},
+  scrollView: {flex: 1},
   content: {padding: 16, paddingBottom: 32},
-  header: {marginBottom: 20},
-  headerLeft: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  headerTitle: {fontSize: 24, fontWeight: '700'},
-  headerSubtitle: {fontSize: 14, color: '#666', marginTop: 2},
-  headerControls: {flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8},
-  headerField: {minWidth: 180},
-  headerLabel: {fontSize: 12, color: '#888', marginBottom: 4},
+  header: {marginBottom: 16},
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  headerLeft: {flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1},
+  headerTitle: {fontWeight: '700'},
+  headerSubtitle: {marginTop: 4},
+  headerControls: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    marginTop: 12,
+  },
+  dateField: {minWidth: 200, flexGrow: 1},
+  dateHint: {},
   spinner: {marginTop: 40},
-  errorContainer: {marginBottom: 16},
-  summaryGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20},
-  summaryCard: {flex: 1, minWidth: 120, padding: 16},
-  statHeader: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8},
-  statIconBlue: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#cce5ff', justifyContent: 'center', alignItems: 'center'},
-  statIconGreen: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#d4edda', justifyContent: 'center', alignItems: 'center'},
-  statIconRed: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#f8d7da', justifyContent: 'center', alignItems: 'center'},
-  statIconYellow: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#fff3cd', justifyContent: 'center', alignItems: 'center'},
-  statIconCyan: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#d1ecf1', justifyContent: 'center', alignItems: 'center'},
-  statIconGray: {width: 32, height: 32, borderRadius: 16, backgroundColor: '#e2e3e5', justifyContent: 'center', alignItems: 'center'},
-  statLabel: {fontSize: 13, color: '#666'},
-  statValue: {fontSize: 24, fontWeight: '700'},
-  tablePanel: {marginBottom: 20},
-  panelHead: {marginBottom: 12},
-  panelTitle: {fontSize: 18, fontWeight: '600'},
-  panelSub: {fontSize: 13, color: '#666', marginTop: 2},
-  tableContainer: {borderWidth: 1, borderColor: '#eee', borderRadius: 8, overflow: 'hidden'},
-  tableHeader: {flexDirection: 'row', backgroundColor: '#f8f9fa', borderBottomWidth: 1, borderBottomColor: '#eee'},
-  tableRow: {flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#eee', paddingVertical: 10},
-  tableCell: {paddingHorizontal: 12, fontSize: 13},
-  colStaff: {flex: 2, minWidth: 120},
-  colType: {flex: 1, minWidth: 80},
-  colStatus: {width: 90},
-  colCheckIn: {width: 80},
-  colCheckOut: {width: 80},
-  colRemarks: {flex: 2, minWidth: 100},
-  colActions: {width: 120, flexDirection: 'row', gap: 4},
-  emptyText: {textAlign: 'center', color: '#888', padding: 20},
+  summaryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 16,
+  },
+  summaryCard: {flexGrow: 1, flexBasis: 150},
+  statIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  statValue: {fontWeight: '700'},
+  panel: {marginBottom: 16},
+  staffCard: {borderWidth: 1},
+  staffHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  avatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {fontSize: 12, fontWeight: '700'},
+  staffInfo: {flex: 1},
+  staffName: {},
+  staffRole: {marginTop: 2},
+  staffDetails: {gap: 2},
+  staffDetailText: {},
+  cardActions: {flexDirection: 'row', alignItems: 'center', marginTop: 10},
+  editActions: {flexDirection: 'row', alignItems: 'center'},
+  timeRow: {flexDirection: 'row', flexWrap: 'wrap'},
+  timeField: {flex: 1, minWidth: 130},
 });
 
 export default AdminAttendanceScreen;

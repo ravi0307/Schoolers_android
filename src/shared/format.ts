@@ -167,16 +167,54 @@ export function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** Formats a date as YYYY-MM-DD. Alias for localDateKey. */
-export function formatDate(value: string | null | undefined, format?: string): string {
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_LONG = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const MONTHS_LONG = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/**
+ * Formats an ISO date. Without a pattern it returns `YYYY-MM-DD`; with one it
+ * supports `EEE`/`EEEE` (weekday), `MMM`/`MMMM` (month), `yyyy`/`yy` (year)
+ * and `d`/`dd` (day), e.g. `formatDate('2026-03-15', 'EEE, MMM d')`.
+ */
+export function formatDate(value: string | null | undefined, pattern?: string): string {
+  if (!value) return '';
   const date = parseIsoDate(value);
-  if (!date) return '';
-  if (format) {
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  }
-  return localDateKey(date);
+  if (Number.isNaN(date.getTime())) return '';
+  if (!pattern) return localDateKey(date);
+
+  const tokens: Record<string, string> = {
+    EEEE: WEEKDAYS_LONG[date.getDay()],
+    EEE: WEEKDAYS_SHORT[date.getDay()],
+    MMMM: MONTHS_LONG[date.getMonth()],
+    MMM: MONTHS_SHORT[date.getMonth()],
+    yyyy: String(date.getFullYear()),
+    yy: String(date.getFullYear()).slice(-2),
+    dd: String(date.getDate()).padStart(2, '0'),
+    d: String(date.getDate()),
+  };
+  return pattern.replace(
+    /EEEE|EEE|MMMM|MMM|yyyy|yy|dd|d/g,
+    token => tokens[token] ?? token,
+  );
 }

@@ -1,34 +1,27 @@
 /**
- * Parent attendance (read-only history)
+ * Attendance types mirroring the backend contracts in
+ * `schoolers_backend/services/attendance_service/schemas.py` and the supporting
+ * read endpoints used by the attendance screens.
  */
+
+/**
+ * Student attendance (parent history / teacher read)
+ */
+
+export type StudentAttendanceStatus = 'Present' | 'Absent' | 'Half day' | 'On leave';
 
 export interface ParentAttendanceRecord {
   attendance_id: number;
   student_id: number;
   class_id: number;
   date: string; // YYYY-MM-DD
-  status: 'Present' | 'Absent';
-  check_in: string | null; // HH:MM
-  check_out: string | null; // HH:MM
-  remarks: string | null;
-  recorded_by: string | null;
-  recorded_by_name: string | null;
-}
-
-export interface ParentAttendanceListResponse {
-  page: number;
-  page_size: number;
-  total: number;
-  total_pages: number;
-  items: ParentAttendanceRecord[];
+  status: string;
 }
 
 export interface ParentAttendanceFilters {
-  student_id?: number;
+  student_id: number;
   date_from?: string; // YYYY-MM-DD
   date_to?: string; // YYYY-MM-DD
-  status?: 'Present' | 'Absent' | 'all';
-  sort?: 'newest' | 'oldest';
 }
 
 export interface AttendanceSummary {
@@ -50,7 +43,7 @@ export interface MonthlyAttendanceSummary {
   absent: number;
   half_days: number;
   leave_days: number;
-  accounted: number;
+  accounted_days: number;
   working_days: number;
   percentage: number | null;
 }
@@ -66,12 +59,11 @@ export interface AttendanceSheetRow {
   student_name: string;
   roll_number: string | null;
   admission_no: string | null;
-  status: 'Present' | 'Absent' | 'Unmarked';
+  status: string;
   workflow_status: WorkflowStatus;
   marked_by: number | null;
   session_id: number | null;
   date: string; // YYYY-MM-DD
-  attendance_id?: number;
 }
 
 export interface AttendanceSessionCreate {
@@ -138,10 +130,10 @@ export interface AttendanceCorrectionRequest {
   request_id: number;
   attendance_id: number;
   student_id: number;
-  date: string; // YYYY-MM-DD
+  date: string | null; // YYYY-MM-DD
   requested_status: 'Present' | 'Absent';
   reason: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'Pending' | 'Approved' | 'Rejected' | 'pending' | 'approved' | 'rejected';
   requested_by: number;
   decided_by: number | null;
   decision_note: string | null;
@@ -170,9 +162,9 @@ export interface StaffAttendanceRecord {
   staff_name: string | null;
   person_type: string | null;
   date: string; // YYYY-MM-DD
-  status: 'Present' | 'Absent' | 'On leave' | 'Half day';
-  check_in: string | null; // HH:MM
-  check_out: string | null; // HH:MM
+  status: string;
+  check_in: string | null; // HH:MM:SS
+  check_out: string | null; // HH:MM:SS
   remarks: string | null;
 }
 
@@ -187,4 +179,86 @@ export interface StaffAttendanceMarkOne {
 export interface StaffAttendanceMarkBulk {
   date: string; // YYYY-MM-DD
   entries: StaffAttendanceMarkOne[];
+}
+
+/**
+ * Supporting read models (academics / people / leave)
+ */
+
+export interface AcademicYear {
+  year_id: number;
+  school_id: number;
+  name: string;
+  start_date: string; // YYYY-MM-DD
+  end_date: string; // YYYY-MM-DD
+  is_active: boolean;
+  is_founding: boolean;
+}
+
+export interface Holiday {
+  holiday_id: number;
+  school_id: number;
+  occasion: string;
+  holiday_date: string; // YYYY-MM-DD
+  category: string | null;
+  description: string | null;
+}
+
+export interface LeaveRequest {
+  leave_id: number;
+  school_id: number;
+  requester_type: string;
+  requester_name: string;
+  student_id: number | null;
+  from_date: string; // YYYY-MM-DD
+  to_date: string; // YYYY-MM-DD
+  reason: string | null;
+  leave_type: string | null;
+  status: string;
+}
+
+export interface ClassRecord {
+  class_id: number;
+  school_id: number;
+  name: string;
+  class_teacher_staff_id: number | null;
+  class_teacher_id: number | null;
+  student_count: number;
+}
+
+export interface ClassStudent {
+  student_id: number;
+  name: string;
+  admission_no: string;
+  roll_number: string | null;
+  class_id: number;
+  class_name: string | null;
+  photo_url: string | null;
+}
+
+export interface ParentChild {
+  student_id: number;
+  school_id: number;
+  class_id: number;
+  class_name: string | null;
+  admission_no: string;
+  name: string;
+  photo_url: string | null;
+}
+
+export interface TeacherResponsibilities {
+  staff_id: number | null;
+  class_teacher_classes: {class_id: number}[];
+  subject_assignments: {class_id: number}[];
+  permissions: string[];
+}
+
+export interface StaffRecord {
+  staff_id: number;
+  school_id: number;
+  name: string;
+  role: string;
+  role_title: string | null;
+  person_type: string;
+  is_active: boolean;
 }

@@ -3,5 +3,7 @@ export * from './api';
 export * from './hooks';
 export * from './utils';
 export {ParentAttendanceScreen} from './screens/ParentAttendanceScreen';
+export {TeacherAttendanceScreen} from './screens/TeacherAttendanceScreen';
+export {AdminAttendanceScreen} from './screens/AdminAttendanceScreen';
 export {ParentAttendanceCalendar} from './components/ParentAttendanceCalendar';
 export {ParentAttendanceHistory} from './components/ParentAttendanceHistory';
