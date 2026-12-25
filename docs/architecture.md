@@ -23,7 +23,7 @@
 | `src/app` | Bootstrap (`App.tsx`), environment configuration, providers (`AuthProvider`, `queryClient`, `ThemeProvider`), navigation (`RootNavigator`, `AuthStack`, `PortalNavigator`, `PortalShell`, `SplashScreen`, `portalRegistry`) |
 | `src/core` | API client and interceptors (`api/client.ts`), auth API wrappers (`api/authApi.ts`), auth store/types/session/roles/features, JWT helpers (`security/token.ts`), Keystore token storage and identity cache (`storage/`) |
 | `src/design-system` | Theme tokens ported from the Schoolers web theme, `ThemeProvider`/`useTheme`, and the shared `Schoolers*` mobile components |
-| `src/features` | One folder per Schoolers module with screens, validation, hooks/queries and API wrappers. Implemented so far: `authentication`, `portal`, `profile`, `announcements`, `notifications` |
+| `src/features` | One folder per Schoolers module with screens, validation, hooks/queries and API wrappers. Implemented so far: `authentication`, `portal`, `profile`, `announcements`, `notifications`, `attendance`, `leave`, `timetable` |
 | `src/shared` | Cross-feature helpers and small presentational components (`format.ts`, `communication.ts`, `components/FormBanner.tsx`, `components/InfoList.tsx`) |
 | `src/types` | Ambient and domain types (`env.d.ts`, future backend-derived domain types) |
 
@@ -78,10 +78,13 @@ etc.) are created only when that work starts — no empty placeholder folders.
 See `docs/authentication-and-session.md` for the full contract and security
 notes.
 
-## Portal modules (implemented in Phase 4)
+## Portal modules (Phases 4–8)
 
-`PortalStack` exposes four routes: `PortalHome` plus `Profile`,
-`Announcements` and `Notifications` (`src/app/navigation/types.ts`). The drawer
+`PortalStack` exposes `PortalHome` plus the implemented role modules
+(`Profile`, `Announcements`, `Notifications`, `ParentAttendance`,
+`TeacherAttendance`, `AdminAttendance`, `ParentLeave`, `AdminLeave`,
+`ParentTimetable`, `TeacherTimetable`, `AdminTimetable`) in
+`src/app/navigation/types.ts`. The drawer
 in `PortalShell` lists only registry modules whose `status` is `implemented`,
 the role is allowed and any feature gate is satisfied; selecting one navigates
 to its `screen`. Active state (highlighted drawer item + header title) is

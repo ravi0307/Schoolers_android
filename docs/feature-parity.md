@@ -6,9 +6,9 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 7 (admin leave). Module detail:
-`docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5) and
-`docs/leave.md` (Phases 6–7).
+**Last updated:** end of Phase 8 (timetable). Module detail:
+`docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
+`docs/leave.md` (Phases 6–7) and `docs/timetable.md` (Phase 8).
 
 ## Foundation status
 
@@ -48,6 +48,12 @@ leave) for the parent portal; see `docs/leave.md` (attachment upload deferred).
 Phase 7 adds Admin Leave (review queue, approve/reject with required remark,
 details, filters, summaries and pending/history pagination) for admin /
 sub-admin; CSV export is deferred with an informational note.
+Phase 8 adds Timetable for parent (child/week KPIs, today timeline, weekly/day
+views, upcoming classes and schedule updates), teacher (my timetable, daily
+schedule, class timetable, workload) and admin / sub-admin (weekly editor with
+copy/clear/delete, class overview, holidays and academic events); PDF download
+and print are web-only notices and parent weekly attendance KPIs are deferred.
+See `docs/timetable.md`.
 
 ## Parent portal (home: Home)
 
@@ -56,7 +62,7 @@ sub-admin; CSV export is deferred with an informational note.
 | Vehicle Status (`vehicle-status`) | `/parent/vehicle-status` | — | planned |
 | Trip History (`trips`) | `/parent/trips` | — | planned |
 | Attendance (`attendance`) | `/parent/attendance` | — | implemented (Phase 5) |
-| Timetable (`timetable`) | `/parent/timetable` | — | planned |
+| Timetable (`timetable`) | `/parent/timetable` | — | implemented (Phase 8) |
 | Marks (`marks`) | `/parent/marks` | — | planned |
 | Report Card (`report`) | `/parent/report` | — | planned |
 | Exam Schedule (`exams`) | `/parent/exams` | — | planned |
@@ -78,7 +84,7 @@ sub-admin; CSV export is deferred with an informational note.
 | Student Directory (`students`) | `/teacher/students` | — | planned |
 | Attendance (`attendance`) | `/teacher/academics/attendance` | — | implemented (Phase 5) |
 | Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | planned |
-| Timetable (`timetable`) | `/teacher/timetable` | — | planned |
+| Timetable (`timetable`) | `/teacher/timetable` | — | implemented (Phase 8) |
 | Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | planned |
 | Communication (`communication`) | `/teacher/communication` | — | planned |
 | Gallery (`gallery`) | `/teacher/gallery` | — | planned |
@@ -100,7 +106,7 @@ sub-admin; CSV export is deferred with an informational note.
 |---|---|---|---|
 | Classes (`classes`) | `/admin/classes` | — | planned |
 | Attendance (`attendance`) | `/admin/attendance` | — | implemented (Phase 5, staff attendance) |
-| Timetable (`timetable`) | `/admin/timetable` | — | planned |
+| Timetable (`timetable`) | `/admin/timetable` | — | implemented (Phase 8) |
 | Holidays (`holidays`) | `/admin/holidays` | — | planned |
 | Subjects (`subjects`) | `/admin/subjects` | — | planned |
 | Gallery (`gallery`) | `/admin/gallery` | — | planned |
