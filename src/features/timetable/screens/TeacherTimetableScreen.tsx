@@ -67,6 +67,7 @@ import type {
   SchoolClass,
   Subject,
   Teacher,
+  TeacherPeriodRow,
   TeacherResponsibilities,
   TeacherTimetableEntry,
   TimetableAcademicEvent,
@@ -90,15 +91,19 @@ import {
   inTeachingWeek,
   matchesTeacherFilters,
   mergeWeekColumns,
+  minutesFromTime,
   percentShares,
   periodClock,
   periodDurationLabel,
   periodRowDuration,
   resolveEntryTimes,
+  resolveTeacherEntryTimes,
   shortDate,
   startOfWeekIso,
   subjectToneIndex,
   teacherDailyCounts,
+  teacherEntryClock,
+  teacherEntryEffectiveDuration,
   teacherEntryStatus,
   teacherOwnedClassIds,
   toIsoDate,
@@ -209,6 +214,14 @@ function dayNameOf(code: string | null | undefined): string {
   if (!code) return '';
   return (
     DAY_FULL_NAMES[code as keyof typeof DAY_FULL_NAMES] || String(code)
+  );
+}
+
+function isActiveLessonEntry(
+  entry: TeacherTimetableEntry | null | undefined,
+): entry is TeacherTimetableEntry {
+  return Boolean(
+    entry && entry.subject_id != null && entry.is_active_on_date !== false,
   );
 }
 
@@ -372,6 +385,14 @@ export function TeacherTimetableScreen(): React.JSX.Element {
     () => visibleTeacherColumns(weekColumns),
     [weekColumns],
   );
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, TimetableAcademicEvent[]>();
+    (week?.days || []).forEach(weekDay => {
+      if (!weekDay?.date) return;
+      map.set(weekDay.date, weekDay.academic_events || []);
+    });
+    return map;
+  }, [week]);
   const periodRows = useMemo(
     () => buildTeacherPeriodRows(periods, weekEntries),
     [periods, weekEntries],
@@ -452,30 +473,54 @@ export function TeacherTimetableScreen(): React.JSX.Element {
     () => teacherDailyCounts(dayTimeline),
     [dayTimeline],
   );
+  const dailyActiveItems = useMemo(
+    () =>
+      dayTimeline.filter(
+        item =>
+          item.entry != null &&
+          item.entry.subject_id != null &&
+          item.entry.is_active_on_date !== false,
+      ),
+    [dayTimeline],
+  );
   const dailyAssigned = useMemo(
     () =>
-      (dayData?.entries || []).filter(entry => entry?.subject_id != null),
-    [dayData],
+      dailyActiveItems
+        .map(item => item.entry)
+        .filter((entry): entry is TeacherTimetableEntry => Boolean(entry)),
+    [dailyActiveItems],
   );
   const dailyTotalMinutes = useMemo(
     () =>
-      dailyAssigned.reduce(
-        (total, entry) => total + entryDurationMinutes(entry),
+      dailyActiveItems.reduce(
+        (total, item) =>
+          total + teacherEntryEffectiveDuration(item.entry, item.row),
         0,
       ),
-    [dailyAssigned],
+    [dailyActiveItems],
   );
-  const nextDailyItem =
-    dayTimeline.find(item => item.status === 'Current') ||
-    dayTimeline.find(item => item.status === 'Upcoming') ||
-    null;
+  const nextDailyItem = useMemo(() => {
+    const current = dayTimeline.find(item => item.status === 'Current');
+    if (current) return current;
+    const upcoming = dayTimeline.filter(
+      item => item.status === 'Upcoming' && item.entry,
+    );
+    if (!upcoming.length) return null;
+    return [...upcoming].sort((a, b) => {
+      const [aStart] = resolveTeacherEntryTimes(a.entry, a.row);
+      const [bStart] = resolveTeacherEntryTimes(b.entry, b.row);
+      const aMinutes = minutesFromTime(aStart) ?? Number.MAX_SAFE_INTEGER;
+      const bMinutes = minutesFromTime(bStart) ?? Number.MAX_SAFE_INTEGER;
+      return aMinutes - bMinutes;
+    })[0];
+  }, [dayTimeline]);
   const dailyClassGroups = useMemo(() => {
     const map = new Map<
       string,
       {id: string; name: string; count: number}
     >();
     dayTimeline.forEach(item => {
-      if (!item.entry) return;
+      if (!isActiveLessonEntry(item.entry)) return;
       const key =
         item.entry.class_id != null
           ? String(item.entry.class_id)
@@ -504,6 +549,36 @@ export function TeacherTimetableScreen(): React.JSX.Element {
       ),
     [weekStart, classWeek],
   );
+  // The visible range follows the active timetable. Span to the last visible
+  // date rather than counting columns so a Mon–Fri + Sunday week reports 7.
+  const activeWeekSpan = useMemo(() => {
+    const columns = tab === 'class' ? classColumns : visibleColumns;
+    const dates = columns
+      .map(column => column.date)
+      .filter(Boolean)
+      .sort();
+    if (!dates.length) return 6;
+    const [startYear, startMonth, startDay] = String(weekStart)
+      .split('-')
+      .map(Number);
+    const [endYear, endMonth, endDay] = String(dates[dates.length - 1])
+      .split('-')
+      .map(Number);
+    if (
+      !startYear ||
+      !startMonth ||
+      !startDay ||
+      !endYear ||
+      !endMonth ||
+      !endDay
+    ) {
+      return 6;
+    }
+    const startMs = Date.UTC(startYear, startMonth - 1, startDay);
+    const endMs = Date.UTC(endYear, endMonth - 1, endDay);
+    const span = Math.round((endMs - startMs) / 86_400_000) + 1;
+    return span >= 1 ? Math.min(span, 7) : 6;
+  }, [tab, classColumns, visibleColumns, weekStart]);
   const classSubjectOptions = useMemo(() => {
     const byId = new Map<string, string>();
     classEntries.forEach(entry => {
@@ -522,31 +597,34 @@ export function TeacherTimetableScreen(): React.JSX.Element {
   const classEntryAsTeacherEntry = (
     entry: TimetableEntry,
     column?: WeekColumn<TimetableEntry>,
-  ): TeacherTimetableEntry => ({
-    entry_id: entry.entry_id,
-    school_id: entry.school_id,
-    class_id: entry.class_id,
-    class_name:
-      selectedClass?.name || classNameById.get(String(entry.class_id)) || null,
-    subject_id: entry.subject_id,
-    subject_name: entry.subject_id
-      ? subjectNameById(entry.subject_id)
-      : null,
-    teacher_id: entry.teacher_id,
-    teacher_name: entry.teacher_id
-      ? teacherNameById(entry.teacher_id)
-      : null,
-    period_id: entry.period_id,
-    period_no: periodNumberFor(entry),
-    period_start_time: entry.period_start_time,
-    period_end_time: entry.period_end_time,
-    day_of_week: entry.day_of_week,
-    date: column?.date || today,
-    is_holiday_override: entry.is_holiday_override,
-    is_active_on_date: !(
-      column?.isHoliday && !entry.is_holiday_override
-    ),
-  });
+  ): TeacherTimetableEntry => {
+    const [resolvedStart, resolvedEnd] = resolveEntryTimes(entry, periodById);
+    return {
+      entry_id: entry.entry_id,
+      school_id: entry.school_id,
+      class_id: entry.class_id,
+      class_name:
+        selectedClass?.name ||
+        classNameById.get(String(entry.class_id)) ||
+        null,
+      subject_id: entry.subject_id,
+      subject_name: entry.subject_id
+        ? subjectNameById(entry.subject_id)
+        : null,
+      teacher_id: entry.teacher_id,
+      teacher_name: entry.teacher_id
+        ? teacherNameById(entry.teacher_id)
+        : null,
+      period_id: entry.period_id,
+      period_no: periodNumberFor(entry),
+      period_start_time: resolvedStart || entry.period_start_time,
+      period_end_time: resolvedEnd || entry.period_end_time,
+      day_of_week: entry.day_of_week,
+      date: column?.date || today,
+      is_holiday_override: entry.is_holiday_override,
+      is_active_on_date: !(column?.isHoliday && !entry.is_holiday_override),
+    };
+  };
 
   // ---- Stats --------------------------------------------------------------
   const myStats = [
@@ -592,7 +670,7 @@ export function TeacherTimetableScreen(): React.JSX.Element {
         {
           key: 'total',
           label: 'Total periods',
-          value: dayTimeline.filter(item => item.entry).length,
+          value: dailyAssigned.length,
           icon: <Layers3 size={18} color={colors.primary} />,
           tone: colors.primaryLight,
         },
@@ -727,8 +805,18 @@ export function TeacherTimetableScreen(): React.JSX.Element {
   const openEntry = (
     entry: TeacherTimetableEntry,
     events: TimetableAcademicEvent[] = [],
+    row?: TeacherPeriodRow | null,
   ) => {
-    setDetail({entry, events});
+    let effective = entry;
+    if (row) {
+      const [start, end] = resolveTeacherEntryTimes(entry, row);
+      effective = {
+        ...entry,
+        period_start_time: start || entry.period_start_time,
+        period_end_time: end || entry.period_end_time,
+      };
+    }
+    setDetail({entry: effective, events});
   };
 
   const refresh = () => {
@@ -745,7 +833,7 @@ export function TeacherTimetableScreen(): React.JSX.Element {
 
   const renderGridCell = (
     column: WeekColumn<TeacherTimetableEntry>,
-    row: {period_id: number},
+    row: TeacherPeriodRow,
   ) => {
     const entry = filteredEntryByCell.get(
       `${column.day}|${row.period_id}`,
@@ -798,6 +886,10 @@ export function TeacherTimetableScreen(): React.JSX.Element {
     const tone = subjectTone(entry.subject_id);
     const status = teacherEntryStatus(entry, now);
     const paused = entry.is_active_on_date === false;
+    const effectiveClock = teacherEntryClock(entry, row);
+    const rowClock = periodClock(row);
+    const showsChangedTime =
+      Boolean(effectiveClock) && effectiveClock !== rowClock;
     return (
       <View
         key={column.day}
@@ -813,7 +905,9 @@ export function TeacherTimetableScreen(): React.JSX.Element {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${subject}, ${classNameFor(entry)}, ${status}`}
-          onPress={() => openEntry(entry)}>
+          onPress={() =>
+            openEntry(entry, eventsByDate.get(column.date) || [], row)
+          }>
           <View
             style={[
               styles.entryCard,
@@ -846,6 +940,18 @@ export function TeacherTimetableScreen(): React.JSX.Element {
               }}>
               {classNameFor(entry)}
             </Text>
+            {showsChangedTime ? (
+              <Text
+                testID={`teacher-timetable-cell-${column.day}-${row.period_id}-time`}
+                style={{
+                  color: tone.ink,
+                  fontSize: 9,
+                  opacity: 0.85,
+                  marginTop: 2,
+                }}>
+                {effectiveClock}
+              </Text>
+            ) : null}
             {status === 'Current' ? (
               <Text
                 style={{
@@ -1136,6 +1242,13 @@ export function TeacherTimetableScreen(): React.JSX.Element {
               const tone = statusTone(status, colors);
               const subject = entry ? entrySubject(entry) : '';
               const subjTone = entry ? subjectTone(entry.subject_id) : null;
+              const clock = entry
+                ? teacherEntryClock(entry, row) || periodClock(row)
+                : periodClock(row);
+              const duration = entry
+                ? teacherEntryEffectiveDuration(entry, row) ||
+                  periodRowDuration(row)
+                : periodRowDuration(row);
               return (
                 <View
                   key={row.period_id}
@@ -1156,15 +1269,15 @@ export function TeacherTimetableScreen(): React.JSX.Element {
                         fontSize: typography.sizes.meta,
                         fontWeight: typography.weights.semibold,
                       }}>
-                      {periodClock(row)}
+                      {clock}
                     </Text>
                     <Text
                       style={{
                         color: colors.textMuted,
                         fontSize: 10,
                       }}>
-                      {periodRowDuration(row)
-                        ? formatDuration(periodRowDuration(row))
+                      {duration
+                        ? formatDuration(duration)
                         : 'Time not configured'}
                     </Text>
                   </View>
@@ -1173,7 +1286,11 @@ export function TeacherTimetableScreen(): React.JSX.Element {
                       <Pressable
                         accessibilityRole="button"
                         onPress={() =>
-                          openEntry(entry, dayData.academic_events || [])
+                          openEntry(
+                            entry,
+                            dayData.academic_events || [],
+                            row,
+                          )
                         }
                         style={[
                           styles.dailyEntryCard,
@@ -1265,7 +1382,10 @@ export function TeacherTimetableScreen(): React.JSX.Element {
                   fontSize: typography.sizes.meta,
                 }}>
                 {classNameFor(nextDailyItem.entry)} ·{' '}
-                {periodClock(nextDailyItem.row)}
+                {teacherEntryClock(
+                  nextDailyItem.entry,
+                  nextDailyItem.row,
+                ) || periodClock(nextDailyItem.row)}
               </Text>
             </View>
           ) : (
@@ -1375,6 +1495,41 @@ export function TeacherTimetableScreen(): React.JSX.Element {
         ) : null}
       </View>
     );
+
+    const classScopeError =
+      responsibilitiesQuery.error || classesQuery.error || null;
+    if (classScopeError) {
+      return (
+        <View style={{gap: spacing.space3}}>
+          {header}
+          <SchoolersErrorState
+            testID="teacher-timetable-error"
+            title="Could not load your classes"
+            message={apiErrorMessage(classScopeError)}
+            onRetry={() => {
+              void responsibilitiesQuery.refetch();
+              void classesQuery.refetch();
+            }}
+          />
+        </View>
+      );
+    }
+    if (
+      responsibilitiesQuery.isLoading ||
+      classesQuery.isLoading ||
+      !responsibilitiesQuery.isSuccess ||
+      !classesQuery.isSuccess
+    ) {
+      return (
+        <View style={{gap: spacing.space3}}>
+          {header}
+          <SchoolersLoader
+            testID="teacher-timetable-loading"
+            label="Loading your classes..."
+          />
+        </View>
+      );
+    }
 
     if (!authorizedClassIds.length) {
       return (
@@ -2083,7 +2238,7 @@ export function TeacherTimetableScreen(): React.JSX.Element {
           weekStart={weekStart}
           onChange={setWeekStart}
           isCurrentWeek={isCurrentWeek}
-          dayCount={visibleColumns.length || 5}
+          dayCount={activeWeekSpan}
           busy={weekQuery.isLoading || classWeekQuery.isLoading}
         />
       )}
@@ -2104,9 +2259,11 @@ export function TeacherTimetableScreen(): React.JSX.Element {
                 color: colors.textMuted,
                 fontSize: typography.sizes.meta,
               }}>
-              {shortDate(addDaysIso(weekStart, 0))} –{' '}
-              {shortDate(addDaysIso(weekStart, 5))}
-              {isCurrentWeek ? ' · Current week' : ''}
+              {`${shortDate(
+                addDaysIso(weekStart, 0),
+              )} – ${shortDate(
+                addDaysIso(weekStart, activeWeekSpan - 1),
+              )}${isCurrentWeek ? ' · Current week' : ''}`}
             </Text>
           </View>
           {renderMinePanel()}

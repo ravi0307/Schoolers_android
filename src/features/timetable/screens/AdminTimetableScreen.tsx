@@ -103,7 +103,6 @@ import {
   formatWeekRange,
   globalBreakPeriodIds,
   isTeacherBusy,
-  isValidTimeRange,
   legendSubjectsFor,
   mergeWeekColumns,
   ordinalPeriodLabel,
@@ -112,6 +111,7 @@ import {
   startOfWeekIso,
   subjectToneIndex,
   teacherBusyMessage,
+  timeRangeError,
   toIsoDate,
   toTimeInput,
   visibleAdminColumns,
@@ -174,6 +174,16 @@ interface Notice {
   message: string;
 }
 
+interface ClassTarget {
+  classId: number;
+  name: string;
+}
+
+interface DeleteTarget {
+  entry: TimetableEntry;
+  target: ClassTarget;
+}
+
 export function AdminTimetableScreen(): React.JSX.Element {
   const {colors, spacing, typography, radii} = useTheme();
   const queryClient = useQueryClient();
@@ -184,11 +194,14 @@ export function AdminTimetableScreen(): React.JSX.Element {
   const [weekStart, setWeekStart] = useState(() => startOfWeekIso());
   const [academicYearId, setAcademicYearId] = useState('');
   const [drawer, setDrawer] = useState<AdminPeriodDraft | null>(null);
+  const [drawerTarget, setDrawerTarget] = useState<ClassTarget | null>(null);
   const [formError, setFormError] = useState('');
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<TimetableEntry | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
+  const [clearTarget, setClearTarget] = useState<ClassTarget | null>(null);
   const [copyOpen, setCopyOpen] = useState(false);
+  const [copyTarget, setCopyTarget] = useState<ClassTarget | null>(null);
   const [copySourceId, setCopySourceId] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -233,6 +246,62 @@ export function AdminTimetableScreen(): React.JSX.Element {
     setSelectedClassId(classes[0].class_id);
   }, [classes, selectedClassId]);
 
+  // Pending dialogs and drafts are bound to the class selected when they were
+  // opened. If a class-list refresh removes that class, discard the action
+  // instead of silently retargeting it to the replacement selection.
+  useEffect(() => {
+    if (!drawer && !drawerTarget) return;
+    if (
+      drawerTarget &&
+      classes.some(item => item.class_id === drawerTarget.classId)
+    ) {
+      return;
+    }
+    setDrawer(null);
+    setDrawerTarget(null);
+    setFormError('');
+    setSubmitAttempted(false);
+  }, [classes, drawer, drawerTarget]);
+
+  useEffect(() => {
+    if (!clearTarget) return;
+    if (classes.some(item => item.class_id === clearTarget.classId)) return;
+    setClearOpen(false);
+    setClearTarget(null);
+  }, [classes, clearTarget]);
+
+  useEffect(() => {
+    if (!copyTarget) return;
+    if (classes.some(item => item.class_id === copyTarget.classId)) {
+      if (
+        copySourceId &&
+        !classes.some(
+          item =>
+            String(item.class_id) === copySourceId &&
+            item.class_id !== copyTarget.classId,
+        )
+      ) {
+        setCopyOpen(false);
+        setCopySourceId('');
+        setCopyTarget(null);
+      }
+      return;
+    }
+    setCopyOpen(false);
+    setCopySourceId('');
+    setCopyTarget(null);
+  }, [classes, copyTarget, copySourceId]);
+
+  useEffect(() => {
+    if (!deleteTarget) return;
+    if (
+      classes.some(item => item.class_id === deleteTarget.target.classId)
+    ) {
+      return;
+    }
+    setDeleteTarget(null);
+  }, [classes, deleteTarget]);
+
   const eventsQuery = useAcademicEvents(academicYearId, academicYearId !== '');
 
   const weekQuery = useClassTimetableWeek(
@@ -255,6 +324,24 @@ export function AdminTimetableScreen(): React.JSX.Element {
     classTimetablesQueries.some(query => query.isLoading);
   const classTimetablesError =
     classTimetablesQueries.find(query => query.isError)?.error ?? null;
+  const templatesReady =
+    classIds.length > 0 &&
+    !classTimetablesLoading &&
+    !classTimetablesError &&
+    classIds.every((_, index) => classTimetablesQueries[index]?.isSuccess);
+  const classesReady = !classesQuery.isLoading && !classesQuery.isError;
+  const periodsReady = !periodsQuery.isLoading && !periodsQuery.isError;
+  const subjectsReady = !subjectsQuery.isLoading && !subjectsQuery.isError;
+  const teachersReady = !teachersQuery.isLoading && !teachersQuery.isError;
+  const weekReady = selectedClassId != null && weekQuery.isSuccess;
+  const canMutate = Boolean(
+    classesReady &&
+      periodsReady &&
+      subjectsReady &&
+      teachersReady &&
+      templatesReady &&
+      weekReady,
+  );
 
   const classTimetables = useMemo<ClassTimetableRecord[]>(
     () =>
@@ -276,6 +363,16 @@ export function AdminTimetableScreen(): React.JSX.Element {
     [classTimetables],
   );
 
+  const schoolWidePeriodRows = useMemo(
+    () =>
+      buildAdminPeriodRows(
+        periods,
+        classTimetables.flatMap(record => record.entries || []),
+      ),
+    [periods, classTimetables],
+  );
+  const schoolWidePeriodCount = schoolWidePeriodRows.length;
+
   const selectedClass =
     classes.find(item => item.class_id === selectedClassId) ?? null;
   const className = selectedClass?.name || 'Class';
@@ -286,6 +383,15 @@ export function AdminTimetableScreen(): React.JSX.Element {
   );
   const teacherById = useMemo(
     () => new Map(teachers.map(item => [String(item.teacher_id), item.name])),
+    [teachers],
+  );
+  const teacherByStaffId = useMemo(
+    () =>
+      new Map(
+        teachers
+          .filter(item => item.staff_id != null)
+          .map(item => [String(item.staff_id), item.name]),
+      ),
     [teachers],
   );
   const subjectById = useMemo(
@@ -330,8 +436,9 @@ export function AdminTimetableScreen(): React.JSX.Element {
   }, [entries]);
 
   const globalBreakPeriods = useMemo(
-    () => globalBreakPeriodIds(classTimetables),
-    [classTimetables],
+    () =>
+      templatesReady ? globalBreakPeriodIds(classTimetables) : new Set<string>(),
+    [classTimetables, templatesReady],
   );
   const displayPeriodNumber = useMemo(
     () => displayPeriodNumbers(periodRows, globalBreakPeriods),
@@ -356,10 +463,10 @@ export function AdminTimetableScreen(): React.JSX.Element {
       buildAdminWeekOverview({
         classes,
         entriesByClassId: classTimetableById,
-        periodCount: periodRows.length,
-        teacherNames: teacherById,
+        periodCount: schoolWidePeriodCount,
+        teacherNames: teacherByStaffId,
       }),
-    [classes, classTimetableById, periodRows.length, teacherById],
+    [classes, classTimetableById, schoolWidePeriodCount, teacherByStaffId],
   );
 
   const teacherBusy = useMemo(
@@ -384,6 +491,11 @@ export function AdminTimetableScreen(): React.JSX.Element {
 
   const formLoadingError =
     classesQuery.error ||
+    subjectsQuery.error ||
+    periodsQuery.error ||
+    teachersQuery.error ||
+    yearsQuery.error ||
+    eventsQuery.error ||
     classTimetablesError ||
     weekQuery.error ||
     null;
@@ -393,27 +505,38 @@ export function AdminTimetableScreen(): React.JSX.Element {
     setNotice(null);
   };
 
-  const selectClass = (classId: number) => {
-    setSelectedClassId(classId);
+  const resetPendingActions = () => {
     setDrawer(null);
+    setDrawerTarget(null);
     setFormError('');
     setSubmitAttempted(false);
+    setClearOpen(false);
+    setClearTarget(null);
+    setCopyOpen(false);
+    setCopyTarget(null);
+    setCopySourceId('');
+    setDeleteTarget(null);
+  };
+
+  const selectClass = (classId: number) => {
+    setSelectedClassId(classId);
+    resetPendingActions();
   };
 
   const changeWeek = (nextWeek: string) => {
     setWeekStart(nextWeek);
-    setDrawer(null);
-    setFormError('');
-    setSubmitAttempted(false);
+    resetPendingActions();
   };
 
   const openCell = (
     column: {day: TimetableEntry['day_of_week']},
     row: AdminPeriodRow,
   ) => {
+    if (selectedClassId == null) return;
     const entry = entryByCell.get(`${column.day}|${row.period_id}`);
     setFormError('');
     setSubmitAttempted(false);
+    setDrawerTarget({classId: selectedClassId, name: className});
     if (entry) {
       setDrawer(adminDraftFromEntry(entry, periodById));
       return;
@@ -427,18 +550,21 @@ export function AdminTimetableScreen(): React.JSX.Element {
   };
 
   const openNewPeriod = () => {
+    if (selectedClassId == null || !periodsReady) return;
     const fallbackDay =
       visibleColumns.find(column => column.date === today)?.day ||
       visibleColumns[0]?.day ||
       'Mon';
     setFormError('');
     setSubmitAttempted(false);
+    setDrawerTarget({classId: selectedClassId, name: className});
     setDrawer(adminDraftForNewPeriod(periodRows, fallbackDay));
   };
 
   const closeDrawer = () => {
     if (saving) return;
     setDrawer(null);
+    setDrawerTarget(null);
     setFormError('');
     setSubmitAttempted(false);
   };
@@ -458,26 +584,25 @@ export function AdminTimetableScreen(): React.JSX.Element {
     ? visibleColumns.find(column => column.day === drawer.day) || null
     : null;
 
+  const drawerClassName = drawerTarget?.name || 'Class';
+
   const teacherChoices = teachers.map(teacher => ({
     ...teacher,
-    busy: drawer
-      ? isTeacherBusy(
-          teacherBusy,
-          teacher.teacher_id,
-          drawer.day,
-          drawer.start,
-          drawer.end,
-          drawer.entryId,
-        )
-      : false,
+    busy:
+      drawer && templatesReady
+        ? isTeacherBusy(
+            teacherBusy,
+            teacher.teacher_id,
+            drawer.day,
+            drawer.start,
+            drawer.end,
+            drawer.entryId,
+          )
+        : false,
   }));
 
   const timeProblem = drawer
-    ? !drawer.start || !drawer.end
-      ? 'Set a start and end time'
-      : isValidTimeRange(drawer.start, drawer.end)
-      ? ''
-      : 'The end time must be later than the start time'
+    ? timeRangeError(drawer.start, drawer.end)
     : '';
   const dayProblem = drawer && !drawer.day ? 'Choose a day' : '';
   const showTimeProblem =
@@ -523,27 +648,35 @@ export function AdminTimetableScreen(): React.JSX.Element {
     '';
 
   const saveDrawer = async () => {
-    if (!drawer || saving || selectedClassId == null) return;
+    if (!drawer || saving || !drawerTarget || !canMutate) return;
     setSubmitAttempted(true);
     setFormError('');
     if (dayProblem || timeProblem || teacherProblem) return;
 
+    const start = toTimeInput(drawer.start) || drawer.start;
+    const end = toTimeInput(drawer.end) || drawer.end;
+    const classEntries =
+      classTimetableById.get(String(drawerTarget.classId)) ||
+      selectedClassEntries;
     const conflict = findClassConflict(
-      selectedClassEntries,
+      classEntries,
       drawer.day,
-      drawer.start,
-      drawer.end,
+      start,
+      end,
       drawer.entryId,
       periodById,
     );
     if (conflict) {
-      const [start, end] = resolveEntryTimes(conflict, periodById);
+      const [conflictStart, conflictEnd] = resolveEntryTimes(
+        conflict,
+        periodById,
+      );
       setFormError(
         `This class already has ${
           conflict.subject_id ? subjectName(conflict.subject_id) : 'a period'
-        } on ${drawer.day} from ${displayTime(start)} to ${displayTime(
-          end,
-        )}. Choose a different time.`,
+        } on ${drawer.day} from ${displayTime(
+          conflictStart,
+        )} to ${displayTime(conflictEnd)}. Choose a different time.`,
       );
       return;
     }
@@ -553,8 +686,8 @@ export function AdminTimetableScreen(): React.JSX.Element {
         teacherBusy,
         drawer.teacherId,
         drawer.day,
-        drawer.start,
-        drawer.end,
+        start,
+        end,
         drawer.entryId,
       )
     ) {
@@ -569,8 +702,8 @@ export function AdminTimetableScreen(): React.JSX.Element {
         await updateMutation.mutateAsync({
           entryId: drawer.entryId,
           payload: buildUpdateEntryPayload({
-            start: drawer.start,
-            end: drawer.end,
+            start,
+            end,
             subjectId: drawer.subjectId,
             teacherId: drawer.teacherId,
             isHolidayOverride: drawer.isHolidayOverride,
@@ -579,10 +712,10 @@ export function AdminTimetableScreen(): React.JSX.Element {
         setNotice({tone: 'success', message: 'Timetable period updated'});
       } else {
         await createMutation.mutateAsync({
-          classId: selectedClassId,
+          classId: drawerTarget.classId,
           payload: buildCreatePeriodPayload({
-            start: drawer.start,
-            end: drawer.end,
+            start,
+            end,
             subjectId: drawer.subjectId,
             teacherId: drawer.teacherId,
             day: drawer.day,
@@ -596,6 +729,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
         });
       }
       setDrawer(null);
+      setDrawerTarget(null);
       setSubmitAttempted(false);
       if (drawer.mode === 'new') {
         void periodsQuery.refetch();
@@ -606,50 +740,67 @@ export function AdminTimetableScreen(): React.JSX.Element {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || removing) return;
+    if (!deleteTarget || removing || !canMutate) return;
+    const {entry} = deleteTarget;
     try {
-      await deleteMutation.mutateAsync(deleteTarget.entry_id);
+      await deleteMutation.mutateAsync(entry.entry_id);
       setNotice({tone: 'success', message: 'Period removed'});
       setDeleteTarget(null);
       setDrawer(null);
+      setDrawerTarget(null);
     } catch (err) {
-      setNotice({tone: 'error', message: apiErrorMessage(err)});
+      const message = apiErrorMessage(err);
+      setFormError(message);
+      setNotice({tone: 'error', message});
       setDeleteTarget(null);
     }
   };
 
   const confirmClear = async () => {
-    if (clearing || selectedClassId == null) return;
+    if (clearing || !clearTarget || !canMutate) return;
+    const target = clearTarget;
     try {
-      const result = await clearMutation.mutateAsync(selectedClassId);
+      const result = await clearMutation.mutateAsync(target.classId);
       setNotice({
         tone: 'success',
         message: `${result.deleted} ${
           result.deleted === 1 ? 'period' : 'periods'
-        } cleared from ${className}`,
+        } cleared from ${target.name}`,
       });
       setClearOpen(false);
+      setClearTarget(null);
       setDrawer(null);
+      setDrawerTarget(null);
     } catch (err) {
       setNotice({tone: 'error', message: apiErrorMessage(err)});
       setClearOpen(false);
+      setClearTarget(null);
     }
   };
 
   const confirmCopy = async () => {
-    if (!copySourceId || copying || selectedClassId == null) return;
+    if (!copySourceId || copying || !copyTarget || !canMutate) return;
+    const target = copyTarget;
+    const sourceClass = classes.find(
+      item =>
+        String(item.class_id) === copySourceId &&
+        item.class_id !== target.classId,
+    );
+    if (!sourceClass) {
+      setCopyOpen(false);
+      setCopySourceId('');
+      setCopyTarget(null);
+      return;
+    }
     try {
       const result = await copyMutation.mutateAsync({
-        classId: selectedClassId,
+        classId: target.classId,
         sourceClassId: Number(copySourceId),
       });
-      const sourceName =
-        classes.find(item => String(item.class_id) === copySourceId)?.name ||
-        'the source class';
       const parts = [
         `${result.copied} ${
           result.copied === 1 ? 'period' : 'periods'
-        } copied from ${sourceName}`,
+        } copied from ${sourceClass.name}`,
       ];
       if (result.skipped_existing) {
         parts.push(`${result.skipped_existing} already filled`);
@@ -663,9 +814,12 @@ export function AdminTimetableScreen(): React.JSX.Element {
       setNotice({tone: 'success', message: parts.join(' · ')});
       setCopyOpen(false);
       setCopySourceId('');
+      setCopyTarget(null);
     } catch (err) {
       setNotice({tone: 'error', message: apiErrorMessage(err)});
       setCopyOpen(false);
+      setCopySourceId('');
+      setCopyTarget(null);
     }
   };
 
@@ -703,9 +857,9 @@ export function AdminTimetableScreen(): React.JSX.Element {
   const copySourceOptions = useMemo(
     () =>
       classes
-        .filter(item => String(item.class_id) !== String(selectedClassId))
+        .filter(item => String(item.class_id) !== String(copyTarget?.classId))
         .map(item => ({value: String(item.class_id), label: item.name})),
-    [classes, selectedClassId],
+    [classes, copyTarget?.classId],
   );
 
   const canCopy = classes.some(
@@ -801,10 +955,12 @@ export function AdminTimetableScreen(): React.JSX.Element {
               size="compact"
               leftIcon={<ClipboardCopy size={15} color={colors.primary} />}
               onPress={() => {
+                if (selectedClassId == null || !canMutate) return;
                 setCopySourceId('');
+                setCopyTarget({classId: selectedClassId, name: className});
                 setCopyOpen(true);
               }}
-              disabled={!canCopy}
+              disabled={!canCopy || !canMutate}
             />
             <SchoolersButton
               testID="admin-timetable-export"
@@ -1041,12 +1197,12 @@ export function AdminTimetableScreen(): React.JSX.Element {
                 const classEntries =
                   classTimetableById.get(String(item.class_id)) || [];
                 const counts = classScheduleSummary(
-                  periodRows.length,
+                  schoolWidePeriodCount,
                   classEntries,
                 );
                 const total = counts.scheduled + counts.empty;
                 const selected = selectedClassId === item.class_id;
-                const teacher = teacherById.get(
+                const teacher = teacherByStaffId.get(
                   String(item.class_teacher_staff_id),
                 );
                 return (
@@ -1293,18 +1449,133 @@ export function AdminTimetableScreen(): React.JSX.Element {
                           width: visibleColumns.length * 118,
                           backgroundColor: colors.warningSurface,
                           borderColor: colors.borderSoft,
+                          flexDirection: 'column',
+                          justifyContent: 'flex-start',
                         },
                       ]}>
-                      <Coffee size={15} color={colors.warningText} />
-                      <Text
-                        style={{
-                          color: colors.warningText,
-                          fontSize: typography.sizes.meta,
-                          fontWeight: typography.weights.semibold,
-                          marginLeft: 6,
-                        }}>
-                        {breakLabel(row.period_time)}
-                      </Text>
+                      <View style={styles.breakBandLabel}>
+                        <Coffee size={15} color={colors.warningText} />
+                        <Text
+                          style={{
+                            color: colors.warningText,
+                            fontSize: typography.sizes.meta,
+                            fontWeight: typography.weights.semibold,
+                            marginLeft: 6,
+                          }}>
+                          {breakLabel(row.period_time)}
+                        </Text>
+                      </View>
+                      <View style={styles.breakBandCells}>
+                        {visibleColumns.map(column => {
+                          const entry = entryByCell.get(
+                            `${column.day}|${row.period_id}`,
+                          );
+                          const [entryStart, entryEnd] = entry
+                            ? resolveEntryTimes(entry, periodById)
+                            : ['', ''];
+                          const label = entry?.subject_id
+                            ? subjectName(entry.subject_id)
+                            : 'Unassigned';
+                          const accessibilityLabel = entry
+                            ? `Edit ${
+                                entry.subject_id
+                                  ? label
+                                  : 'unassigned period'
+                              } on ${column.day} at ${row.period_time}`
+                            : `Add a period on ${column.day} at ${row.period_time}`;
+                          return (
+                            <Pressable
+                              key={column.day}
+                              testID={`admin-timetable-cell-${column.day}-${row.period_id}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={accessibilityLabel}
+                              onPress={() => openCell(column, row)}
+                              style={[
+                                styles.gridCell,
+                                {
+                                  backgroundColor: colors.warningSurface,
+                                  borderColor: colors.borderSoft,
+                                },
+                              ]}>
+                              {entry ? (
+                                <>
+                                  <View style={styles.lessonRow}>
+                                    {entry.subject_id ? (
+                                      subjectIcon(
+                                        label,
+                                        subjectTone(entry.subject_id).ink,
+                                        13,
+                                      )
+                                    ) : (
+                                      <Coffee
+                                        size={13}
+                                        color={colors.warningText}
+                                      />
+                                    )}
+                                    <Text
+                                      numberOfLines={2}
+                                      style={{
+                                        color: colors.warningText,
+                                        fontSize: typography.sizes.meta,
+                                        fontWeight:
+                                          typography.weights.semibold,
+                                        marginLeft: 4,
+                                        flexShrink: 1,
+                                      }}>
+                                      {label}
+                                    </Text>
+                                  </View>
+                                  {entry.teacher_id ? (
+                                    <Text
+                                      numberOfLines={1}
+                                      style={{
+                                        color: colors.warningText,
+                                        fontSize: 10,
+                                        opacity: 0.85,
+                                      }}>
+                                      {teacherName(entry.teacher_id)}
+                                    </Text>
+                                  ) : null}
+                                  <Text
+                                    style={{
+                                      color: colors.warningText,
+                                      fontSize: 10,
+                                      marginTop: 2,
+                                    }}>
+                                    {cellRange(
+                                      toTimeInput(entryStart),
+                                      toTimeInput(entryEnd),
+                                    ) || shortClock(entryStart)}
+                                  </Text>
+                                </>
+                              ) : column.isHoliday ? (
+                                <Text
+                                  style={{
+                                    color: colors.warningText,
+                                    fontSize: typography.sizes.meta,
+                                  }}>
+                                  School closed
+                                </Text>
+                              ) : (
+                                <View style={styles.emptySlotRow}>
+                                  <Plus
+                                    size={13}
+                                    color={colors.textMuted}
+                                  />
+                                  <Text
+                                    style={{
+                                      color: colors.textMuted,
+                                      fontSize: typography.sizes.meta,
+                                      marginLeft: 3,
+                                    }}>
+                                    Empty
+                                  </Text>
+                                </View>
+                              )}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
                     </View>
                   </View>
                 );
@@ -1610,6 +1881,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
               size="compact"
               leftIcon={<Plus size={16} color={colors.white} />}
               onPress={openNewPeriod}
+              disabled={!periodsReady}
               style={styles.flexButton}
             />
             <SchoolersButton
@@ -1618,8 +1890,12 @@ export function AdminTimetableScreen(): React.JSX.Element {
               variant="outline"
               size="compact"
               leftIcon={<Trash2 size={15} color={colors.primary} />}
-              onPress={() => setClearOpen(true)}
-              disabled={!entries.length}
+              onPress={() => {
+                if (selectedClassId == null || !canMutate) return;
+                setClearTarget({classId: selectedClassId, name: className});
+                setClearOpen(true);
+              }}
+              disabled={!entries.length || !canMutate}
               style={styles.flexButton}
             />
           </View>
@@ -1644,13 +1920,19 @@ export function AdminTimetableScreen(): React.JSX.Element {
     );
   };
 
-  const clearMessage = `This removes all ${entries.length} scheduled periods from ${className}. Shared period rows and other classes are not affected.`;
+  const clearMessage = clearTarget
+    ? `This removes all ${
+        (classTimetableById.get(String(clearTarget.classId)) || entries).length
+      } scheduled periods from ${clearTarget.name}. Shared period rows and other classes are not affected.`
+    : '';
   const deleteMessage = deleteTarget
     ? `This removes ${
-        deleteTarget.subject_id
-          ? subjectName(deleteTarget.subject_id)
+        deleteTarget.entry.subject_id
+          ? subjectName(deleteTarget.entry.subject_id)
           : 'the unassigned period'
-      } on ${deleteTarget.day_of_week} from ${className}. Other periods are not affected.`
+      } on ${deleteTarget.entry.day_of_week} from ${
+        deleteTarget.target.name
+      }. Other periods are not affected.`
     : '';
 
   return (
@@ -1712,11 +1994,22 @@ export function AdminTimetableScreen(): React.JSX.Element {
       ) : null}
 
       {formLoadingError ? (
-        <FormBanner
-          testID="admin-timetable-error"
-          tone="error"
-          message={apiErrorMessage(formLoadingError)}
-        />
+        <View style={{gap: spacing.space2}}>
+          <FormBanner
+            testID="admin-timetable-error"
+            tone="error"
+            message={apiErrorMessage(formLoadingError)}
+          />
+          <SchoolersButton
+            testID="admin-timetable-retry"
+            label="Retry"
+            variant="outline"
+            size="compact"
+            leftIcon={<RefreshCw size={15} color={colors.primary} />}
+            onPress={refreshAll}
+            style={{alignSelf: 'flex-start'}}
+          />
+        </View>
       ) : null}
 
       <WeekNavigator
@@ -1775,7 +2068,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
         title={drawer?.mode === 'edit' ? 'Edit Period' : 'Add Period'}
         subtitle={
           drawer
-            ? `${className} · ${drawerDayLabel} · ${drawerPeriodLabel}${
+            ? `${drawerClassName} · ${drawerDayLabel} · ${drawerPeriodLabel}${
                 drawer.mode === 'edit' ? ' · weekly template' : ''
               }`
             : undefined
@@ -1791,9 +2084,12 @@ export function AdminTimetableScreen(): React.JSX.Element {
                   size="compact"
                   leftIcon={<Trash2 size={15} color={colors.white} />}
                   onPress={() => {
-                    if (drawerEntry) setDeleteTarget(drawerEntry);
+                    if (drawerEntry && drawerTarget) {
+                      setFormError('');
+                      setDeleteTarget({entry: drawerEntry, target: drawerTarget});
+                    }
                   }}
-                  disabled={saving || removing}
+                  disabled={saving || removing || !canMutate}
                 />
               ) : null}
               <View style={styles.sheetFooterRight}>
@@ -1821,7 +2117,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
                   onPress={() => {
                     void saveDrawer();
                   }}
-                  disabled={saving}
+                  disabled={saving || !canMutate}
                   style={styles.footerButton}
                 />
               </View>
@@ -1870,7 +2166,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
                     fontWeight: typography.weights.semibold,
                     marginLeft: 6,
                   }}>
-                  {className}
+                  {drawerClassName}
                 </Text>
               </View>
               <Text
@@ -1879,7 +2175,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
                   fontSize: typography.sizes.meta,
                   marginTop: 2,
                 }}>
-                Set by the class you selected on the timetable.
+                Bound to the class selected when this sheet was opened.
               </Text>
             </View>
 
@@ -2181,7 +2477,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
           if (!removing) setDeleteTarget(null);
         }}
         title="Delete this period?"
-        subtitle={deleteTarget ? className : undefined}
+        subtitle={deleteTarget?.target.name}
         footer={
           <View style={[styles.sheetFooter, {gap: spacing.space2}]}>
             <SchoolersButton
@@ -2217,19 +2513,25 @@ export function AdminTimetableScreen(): React.JSX.Element {
 
       <SchoolersBottomSheet
         testID="admin-timetable-clear-dialog"
-        visible={clearOpen}
+        visible={clearOpen && Boolean(clearTarget)}
         onClose={() => {
-          if (!clearing) setClearOpen(false);
+          if (!clearing) {
+            setClearOpen(false);
+            setClearTarget(null);
+          }
         }}
         title="Clear the weekly schedule?"
-        subtitle={className}
+        subtitle={clearTarget?.name}
         footer={
           <View style={[styles.sheetFooter, {gap: spacing.space2}]}>
             <SchoolersButton
               testID="admin-timetable-clear-cancel"
               label="Cancel"
               variant="outline"
-              onPress={() => setClearOpen(false)}
+              onPress={() => {
+                setClearOpen(false);
+                setClearTarget(null);
+              }}
               disabled={clearing}
               style={styles.footerButton}
             />
@@ -2258,19 +2560,27 @@ export function AdminTimetableScreen(): React.JSX.Element {
 
       <SchoolersBottomSheet
         testID="admin-timetable-copy-sheet"
-        visible={copyOpen}
+        visible={copyOpen && Boolean(copyTarget)}
         onClose={() => {
-          if (!copying) setCopyOpen(false);
+          if (!copying) {
+            setCopyOpen(false);
+            setCopyTarget(null);
+            setCopySourceId('');
+          }
         }}
         title="Copy timetable from another class"
-        subtitle={className}
+        subtitle={copyTarget?.name}
         footer={
           <View style={[styles.sheetFooter, {gap: spacing.space2}]}>
             <SchoolersButton
               testID="admin-timetable-copy-cancel"
               label="Cancel"
               variant="outline"
-              onPress={() => setCopyOpen(false)}
+              onPress={() => {
+                setCopyOpen(false);
+                setCopyTarget(null);
+                setCopySourceId('');
+              }}
               disabled={copying}
               style={styles.footerButton}
             />
@@ -2300,7 +2610,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
                 color: colors.text,
                 fontWeight: typography.weights.bold,
               }}>
-              {className}
+              {copyTarget?.name || 'Class'}
             </Text>
             . Filled slots stay as they are. A teacher who is already booked at
             that time is left unassigned so the copy never creates a clash.
@@ -2484,6 +2794,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     minHeight: 44,
+  },
+  breakBandLabel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 5,
+  },
+  breakBandCells: {
+    flexDirection: 'row',
   },
   gridCell: {
     width: 118,

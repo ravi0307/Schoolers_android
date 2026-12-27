@@ -61,6 +61,7 @@ import {
   paddedClock,
   parentBreakPeriodIds,
   parentBreakTitle,
+  parentSlotTitle,
   parentTimelineState,
   parentTodayBreakLessons,
   parseLocalDate,
@@ -71,6 +72,7 @@ import {
   periodRange,
   periodRowDuration,
   resolveEntryTimes,
+  resolveTeacherEntryTimes,
   shortClock,
   shortDate,
   shiftWeekIso,
@@ -79,8 +81,10 @@ import {
   teacherBusyMessage,
   teacherDailyCounts,
   teacherEntryClock,
+  teacherEntryEffectiveDuration,
   teacherEntryStatus,
   teacherOwnedClassIds,
+  timeRangeError,
   toIsoDate,
   toTimeInput,
   validateAdminPeriodDraft,
@@ -435,9 +439,20 @@ describe('timetable time and payload helpers', () => {
 
   it('validates intervals and formats durations', () => {
     expect(isValidTimeRange('09:00', '10:00')).toBe(true);
+    expect(isValidTimeRange('9:00', '10:00')).toBe(true);
     expect(isValidTimeRange('10:00', '09:00')).toBe(false);
     expect(isValidTimeRange('09:00', '09:00')).toBe(false);
+    expect(isValidTimeRange('09:70', '10:00')).toBe(false);
+    expect(isValidTimeRange('25:00', '10:00')).toBe(false);
     expect(isValidTimeRange('', '10:00')).toBe(false);
+    expect(timeRangeError('9:00', '10:00')).toBe('');
+    expect(timeRangeError('', '10:00')).toBe('Set a start and end time');
+    expect(timeRangeError('09:70', '10:00')).toBe(
+      'Enter valid times in HH:MM format',
+    );
+    expect(timeRangeError('10:00', '09:00')).toBe(
+      'The end time must be later than the start time',
+    );
 
     expect(
       intervalForEntry({
@@ -836,6 +851,23 @@ describe('parent timetable helpers', () => {
       {key: '09:00-09:30', start: '09:00', end: '09:30'},
     ]);
 
+    // Current week stays scoped to today even when today has no lessons.
+    const emptyToday = computeParentLessonBounds({
+      lessons: baseLessons,
+      isCurrentWeek: true,
+      todayIndex: 5,
+      todayIso,
+      nowMinutes: 600,
+    });
+    expect(emptyToday).toMatchObject({
+      total: 0,
+      completed: 0,
+      schoolStart: null,
+      schoolEnd: null,
+      scope: 'Today',
+    });
+    expect(emptyToday.breaks).toEqual([]);
+
     expect(
       computeParentLessonBounds({
         lessons: [],
@@ -1088,26 +1120,45 @@ describe('parent timetable helpers', () => {
       startMinutes: 720,
       endMinutes: 750,
     });
-    expect(parentTimelineState(lesson, 539)).toEqual({
+    const breakPeriodIds = new Set([String(lunch.periodId)]);
+    expect(parentTimelineState(lesson, 539, breakPeriodIds)).toEqual({
       state: 'upcoming',
       label: 'Math',
     });
-    expect(parentTimelineState(lesson, 540)).toEqual({
+    expect(parentTimelineState(lesson, 540, breakPeriodIds)).toEqual({
       state: 'live',
       label: 'Math',
     });
-    expect(parentTimelineState(lesson, 584)).toEqual({
+    expect(parentTimelineState(lesson, 584, breakPeriodIds)).toEqual({
       state: 'live',
       label: 'Math',
     });
-    expect(parentTimelineState(lesson, 585)).toEqual({
+    expect(parentTimelineState(lesson, 585, breakPeriodIds)).toEqual({
       state: 'done',
       label: 'Math',
     });
-    expect(parentTimelineState(lunch, 600)).toEqual({
+    expect(parentTimelineState(lunch, 600, breakPeriodIds)).toEqual({
       state: 'break',
       label: 'Lunch Break',
     });
+    expect(parentTimelineState(lunch, 600, new Set<string>())).toEqual({
+      state: 'unassigned',
+      label: 'Unassigned Slot',
+    });
+    expect(parentSlotTitle(lunch, breakPeriodIds)).toBe('Lunch Break');
+    expect(parentSlotTitle(lunch, new Set<string>())).toBe('Unassigned Slot');
+    const earlyBreak = parentLesson({
+      entry: makeEntry({subject_id: null}),
+      subjectId: null,
+      subject: 'Unassigned',
+      start: '09:00',
+      end: '09:30',
+      startMinutes: 540,
+      endMinutes: 570,
+    });
+    expect(parentSlotTitle(earlyBreak, new Set([String(earlyBreak.periodId)]))).toBe(
+      'Break',
+    );
     expect(parentTodayBreakLessons([lesson, lunch])).toEqual([lunch]);
   });
 });
@@ -1176,6 +1227,37 @@ describe('teacher timetable helpers', () => {
       '',
     );
     expect(teacherEntryClock(null)).toBe('');
+
+    const row = {period_id: 1, period_no: 1, period_time: '09:00 - 09:45'};
+    const moved = makeTeacherEntry({
+      period_start_time: '10:00:00',
+      period_end_time: '10:45:00',
+    });
+    expect(resolveTeacherEntryTimes(moved, row)).toEqual(['10:00', '10:45']);
+    expect(
+      resolveTeacherEntryTimes(
+        makeTeacherEntry({period_start_time: null, period_end_time: null}),
+        row,
+      ),
+    ).toEqual(['09:00', '09:45']);
+    expect(resolveTeacherEntryTimes(null, row)).toEqual(['09:00', '09:45']);
+    expect(teacherEntryClock(moved, row)).toBe('10:00 – 10:45');
+    expect(
+      teacherEntryClock(
+        makeTeacherEntry({period_start_time: null, period_end_time: null}),
+        row,
+      ),
+    ).toBe('09:00 – 09:45');
+    expect(teacherEntryEffectiveDuration(moved, row)).toBe(45);
+    expect(
+      teacherEntryEffectiveDuration(
+        makeTeacherEntry({
+          period_start_time: '10:00:00',
+          period_end_time: '10:30:00',
+        }),
+        row,
+      ),
+    ).toBe(30);
   });
 
   it('filters loaded entries by subject and free text', () => {
@@ -1567,6 +1649,69 @@ describe('teacher timetable helpers', () => {
       ).map(item => item.status),
     ).toEqual(['Holiday', 'Holiday']);
 
+    // A non-school day closes the day even when is_holiday is false.
+    expect(
+      buildTeacherTimeline(
+        {
+          ...day,
+          is_holiday: false,
+          is_school_day: false,
+          date: '2026-12-24',
+          entries: [],
+        },
+        rows,
+        now,
+      ).map(item => item.status),
+    ).toEqual(['Holiday', 'Holiday']);
+
+    // Active holiday-override lessons still run on a closed day.
+    const overrideTimeline = buildTeacherTimeline(
+      {
+        ...day,
+        is_holiday: true,
+        is_school_day: false,
+        date: '2026-12-23',
+        entries: [
+          makeTeacherEntry({
+            entry_id: 7,
+            date: '2026-12-23',
+            period_id: 1,
+            is_holiday_override: true,
+            period_start_time: '09:00:00',
+            period_end_time: '09:45:00',
+          }),
+        ],
+      },
+      rows,
+      now,
+    );
+    expect(overrideTimeline.map(item => item.status)).toEqual([
+      'Earlier',
+      'Holiday',
+    ]);
+
+    // Missing entry times fall back to the period row, while explicit times win.
+    const resolvedTimeline = buildTeacherTimeline(
+      {
+        ...day,
+        date: '2026-12-23',
+        entries: [
+          makeTeacherEntry({
+            entry_id: 8,
+            date: '2026-12-23',
+            period_id: 1,
+            period_start_time: '10:00:00',
+            period_end_time: '10:45:00',
+          }),
+        ],
+      },
+      rows,
+      now,
+    );
+    expect(resolvedTimeline[0].entry?.period_start_time).toBe('10:00');
+    expect(resolvedTimeline[0].entry?.period_end_time).toBe('10:45');
+    expect(resolvedTimeline[0].status).toBe('Current');
+
     expect(
       teacherDailyCounts([
         {row: rows[0], entry: day.entries[0], status: 'Earlier'},
@@ -1832,6 +1977,7 @@ describe('admin timetable helpers', () => {
     expect(busy.size).toBe(2);
 
     expect(isTeacherBusy(busy, 5, 'Mon', '09:30', '10:15')).toBe(true);
+    expect(isTeacherBusy(busy, 5, 'Mon', '8:30', '9:15')).toBe(true);
     expect(isTeacherBusy(busy, '5', 'Mon', '09:00', '09:45')).toBe(true);
     expect(isTeacherBusy(busy, 5, 'Mon', '09:45', '10:15')).toBe(true);
     expect(isTeacherBusy(busy, 5, 'Tue', '09:00', '09:45')).toBe(false);
@@ -1884,6 +2030,13 @@ describe('admin timetable helpers', () => {
       findClassConflict(entries, 'Mon', '09:30', '10:00', null, periodById)
         ?.entry_id,
     ).toBe(1);
+    expect(
+      findClassConflict(entries, 'Mon', '9:30', '10:00', null, periodById)
+        ?.entry_id,
+    ).toBe(1);
+    expect(
+      findClassConflict(entries, 'Mon', '09:70', '10:00', null, periodById),
+    ).toBeNull();
     expect(
       findClassConflict(entries, 'Mon', '09:30', '10:00', 1, periodById)
         ?.entry_id,
@@ -2073,6 +2226,12 @@ describe('admin timetable helpers', () => {
     });
     expect(validate({start: '10:30', end: '10:00'})).toEqual({
       time: 'The end time must be later than the start time',
+    });
+    expect(validate({start: '09:70', end: '10:00'})).toEqual({
+      time: 'Enter valid times in HH:MM format',
+    });
+    expect(validate({start: '9:30', end: '10:00'})).toEqual({
+      conflict: classEntries[0],
     });
     expect(validate({teacherId: ''})).toEqual({
       teacher: 'Choose a teacher for this lesson',

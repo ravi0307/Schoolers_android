@@ -581,6 +581,9 @@ describe('TeacherTimetableScreen', () => {
       'Mon, 21 Dec 2026 – Fri, 25 Dec 2026',
     );
     expect(
+      await findByText('21 Dec – 25 Dec · Current week'),
+    ).toBeTruthy();
+    expect(
       getByTestId('teacher-timetable-week-today').props.accessibilityState,
     ).toEqual({disabled: true, busy: false});
     expect(getByTestId('teacher-timetable-panel-mine')).toBeTruthy();
@@ -951,6 +954,8 @@ describe('TeacherTimetableScreen', () => {
     const monCell = within(getByTestId('teacher-timetable-cell-Mon-1'));
     expect(monCell.getByText('Math')).toBeTruthy();
     expect(monCell.getByText('Neha Shah')).toBeTruthy();
+    // Missing entry times resolve from the shared period row.
+    expect(monCell.getByText('P1 · 09:00 – 09:45')).toBeTruthy();
     expect(
       within(getByTestId('teacher-timetable-cell-Mon-3')).getByText('English'),
     ).toBeTruthy();
@@ -1036,6 +1041,8 @@ describe('TeacherTimetableScreen', () => {
     expect(sheet.getAllByText('Grade 4').length).toBeGreaterThan(0);
     expect(sheet.getByText('Arjun Rao')).toBeTruthy();
     expect(sheet.getByText('P4')).toBeTruthy();
+    expect(sheet.getByText('11:15 AM – 12:00 PM')).toBeTruthy();
+    expect(sheet.getAllByText('45 min').length).toBeGreaterThan(0);
   });
 
   it('shows an empty state on the class tab when the teacher owns no classes', async () => {
@@ -1250,6 +1257,247 @@ describe('TeacherTimetableScreen', () => {
     await fireEvent.press(screen.getByTestId('teacher-timetable-tab-daily'));
     expect(await screen.findByTestId('teacher-timetable-loading')).toBeTruthy();
     expect(await screen.findByText('Loading your day...')).toBeTruthy();
+  });
+
+  it('shows changed entry times in the weekly grid and passes weekly events to detail', async () => {
+    const baseWeek = makeTeacherWeek();
+    const week: TeacherTimetableWeek = {
+      ...baseWeek,
+      days: baseWeek.days.map(weekDay => {
+        if (weekDay.date === '2026-12-23') {
+          return {...weekDay, academic_events: [ANNUAL_DAY]};
+        }
+        if (weekDay.date === '2026-12-21') {
+          return {
+            ...weekDay,
+            entries: weekDay.entries.map(entry =>
+              entry.entry_id === 301
+                ? {
+                    ...entry,
+                    period_start_time: '10:00:00',
+                    period_end_time: '10:30:00',
+                  }
+                : entry,
+            ),
+          };
+        }
+        return weekDay;
+      }),
+    };
+    mockTeacherReads({
+      weekImpl: async weekStart =>
+        weekStart === WEEK_START ? week : emptyTeacherWeek(weekStart),
+    });
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+
+    // Effective entry time differs from the P1 row, so the cell shows it.
+    expect(
+      getByTestId('teacher-timetable-cell-Mon-1-time').props.children,
+    ).toBe('10:00 – 10:30');
+
+    await fireEvent.press(
+      within(getByTestId('teacher-timetable-cell-Wed-2')).getByLabelText(
+        'Math, Grade 4, Current',
+      ),
+    );
+    const sheet = within(await findByTestId('teacher-timetable-entry-sheet'));
+    expect(sheet.getByText('Academic context')).toBeTruthy();
+    expect(
+      sheet.getByText('Annual Day · 23 Dec 2026 – 23 Dec 2026'),
+    ).toBeTruthy();
+  });
+
+  it('uses effective entry times in daily rows, totals and next-period ordering', async () => {
+    mockTeacherReads({
+      dayImpl: async () =>
+        makeWeekDay('Wed', '2026-12-23', [
+          lesson(331, 'Wed', '2026-12-23', 2, 1, 1, {
+            period_start_time: '10:30:00',
+            period_end_time: '11:15:00',
+          }),
+          lesson(332, 'Wed', '2026-12-23', 3, 3, 2, {
+            period_start_time: '10:20:00',
+            period_end_time: '11:00:00',
+          }),
+        ]),
+    });
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-daily'));
+    await findByTestId('teacher-timetable-day-row-2');
+
+    const row2 = within(getByTestId('teacher-timetable-day-row-2'));
+    expect(row2.getByText('10:30 – 11:15')).toBeTruthy();
+    expect(row2.getByText('45 min')).toBeTruthy();
+    expect(row2.getByText('Math')).toBeTruthy();
+    expect(row2.getByText('Upcoming')).toBeTruthy();
+
+    const row3 = within(getByTestId('teacher-timetable-day-row-3'));
+    expect(row3.getByText('10:20 – 11:00')).toBeTruthy();
+    expect(row3.getByText('40 min')).toBeTruthy();
+    expect(row3.getByText('English')).toBeTruthy();
+    expect(row3.getByText('Upcoming')).toBeTruthy();
+
+    // Both periods are upcoming; the earliest effective start wins.
+    expect(await findByText('Next period')).toBeTruthy();
+    expect(await findByText('Grade 5 · 10:20 – 11:00')).toBeTruthy();
+    const panel = within(getByTestId('teacher-timetable-panel-daily'));
+    expect(infoValue(panel, 'Teaching periods')).toBe('2');
+    expect(infoValue(panel, 'Total teaching time')).toBe('1 h 25 min');
+
+    await fireEvent.press(within(getByTestId('teacher-timetable-day-row-3')).getByText('English'));
+    const sheet = within(await findByTestId('teacher-timetable-entry-sheet'));
+    expect(sheet.getByText('10:20 AM – 11:00 AM')).toBeTruthy();
+    expect(sheet.getAllByText('40 min').length).toBeGreaterThan(0);
+  });
+
+  it('counts only active lessons on a closed day while keeping timeline entries', async () => {
+    mockTeacherReads({
+      dayImpl: async () =>
+        makeWeekDay(
+          'Wed',
+          '2026-12-23',
+          [
+            lesson(341, 'Wed', '2026-12-23', 1, 1, 1, {
+              is_holiday_override: true,
+              is_active_on_date: true,
+            }),
+            lesson(342, 'Wed', '2026-12-23', 2, 2, 2, {
+              is_active_on_date: false,
+            }),
+          ],
+          {is_holiday: true, is_school_day: false, holiday_name: 'Founders Day'},
+        ),
+    });
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-daily'));
+    await findByTestId('teacher-timetable-day-row-1');
+
+    const row1 = within(getByTestId('teacher-timetable-day-row-1'));
+    expect(row1.getByText('Math')).toBeTruthy();
+    expect(row1.getByText('Earlier')).toBeTruthy();
+    const row2 = within(getByTestId('teacher-timetable-day-row-2'));
+    expect(row2.getByText('Science')).toBeTruthy();
+    expect(row2.getByText('Holiday')).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-timetable-day-row-3')).getAllByText('Holiday')
+        .length,
+    ).toBeGreaterThan(0);
+
+    expect(statValue(screen, 'total')).toBe(1);
+    expect(statValue(screen, 'earlier')).toBe(1);
+    expect(statValue(screen, 'upcoming')).toBe(0);
+    expect(await findByText('No upcoming period today.')).toBeTruthy();
+    const panel = within(getByTestId('teacher-timetable-panel-daily'));
+    expect(infoValue(panel, 'Teaching periods')).toBe('1');
+    expect(infoValue(panel, 'Total teaching time')).toBe('45 min');
+    const classesHeading = panel.getByText("Today's classes");
+    const classGroups = within(classesHeading.parent as never);
+    expect(classGroups.getByText('Grade 4')).toBeTruthy();
+    expect(classGroups.getByText('1')).toBeTruthy();
+    expect(classGroups.queryByText('Grade 5')).toBeNull();
+  });
+
+  it('uses the active tab range for the class week navigator and weekly subtitle', async () => {
+    mockTeacherReads({
+      classWeekImpl: async (classId, weekStart) => {
+        const base = makeClassWeek(classId, weekStart);
+        if (classId !== 1 || weekStart !== WEEK_START) return base;
+        return {
+          ...base,
+          days: [
+            ...base.days,
+            {
+              day_of_week: 'Sun',
+              date: '2026-12-27',
+              is_holiday: false,
+              is_school_day: true,
+              holiday_name: null,
+              entries: [
+                makeEntry({
+                  entry_id: 499,
+                  day_of_week: 'Sun',
+                  period_id: 1,
+                  subject_id: 1,
+                  teacher_id: 5,
+                }),
+              ],
+            },
+          ],
+        };
+      },
+    });
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+    expect(getByTestId('teacher-timetable-week-range').props.children).toBe(
+      'Mon, 21 Dec 2026 – Fri, 25 Dec 2026',
+    );
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-class'));
+    await findByTestId('teacher-timetable-class-grid');
+    expect(getByTestId('teacher-timetable-week-range').props.children).toBe(
+      'Mon, 21 Dec 2026 – Sun, 27 Dec 2026',
+    );
+    expect(getByTestId('teacher-timetable-class-day-Sun')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-mine'));
+    await findByTestId('teacher-timetable-grid');
+    expect(getByTestId('teacher-timetable-week-range').props.children).toBe(
+      'Mon, 21 Dec 2026 – Fri, 25 Dec 2026',
+    );
+  });
+
+  it('shows class scope errors for responsibilities/classes failures and retries', async () => {
+    const {responsibilitiesSpy} = mockTeacherReads();
+    responsibilitiesSpy.mockImplementationOnce(() =>
+      Promise.reject(new Error('Responsibilities failed')),
+    );
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId, queryByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-class'));
+    expect(await findByTestId('teacher-timetable-error')).toBeTruthy();
+    expect(await findByText('Could not load your classes')).toBeTruthy();
+    expect(await findByText('Responsibilities failed')).toBeTruthy();
+
+    await fireEvent.press(await findByText('Try Again'));
+    await waitFor(() => {
+      expect(responsibilitiesSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(queryByTestId('teacher-timetable-error')).toBeNull();
+    });
+    expect(await findByTestId('teacher-timetable-class-grid')).toBeTruthy();
+  });
+
+  it('shows the class scope error when classes fail and retries', async () => {
+    const {classWeekSpy} = mockTeacherReads();
+    const classesSpy = jest.spyOn(timetableApi, 'listClasses');
+    classesSpy.mockImplementationOnce(() =>
+      Promise.reject(new Error('Classes failed')),
+    );
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId} = screen;
+    await findByTestId('teacher-timetable-grid');
+
+    await fireEvent.press(getByTestId('teacher-timetable-tab-class'));
+    expect(await findByText('Could not load your classes')).toBeTruthy();
+    expect(await findByText('Classes failed')).toBeTruthy();
+    expect(classWeekSpy).not.toHaveBeenCalled();
+
+    await fireEvent.press(await findByText('Try Again'));
+    await waitFor(() => {
+      expect(classesSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(classWeekSpy).toHaveBeenCalledWith(1, WEEK_START);
+    });
+    expect(await findByTestId('teacher-timetable-class-grid')).toBeTruthy();
   });
 });
 

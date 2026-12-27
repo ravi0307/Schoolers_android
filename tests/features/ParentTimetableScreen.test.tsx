@@ -434,12 +434,26 @@ describe('ParentTimetableScreen', () => {
         'Lunch Break',
       ),
     ).toBeTruthy();
+    // A subject-less slot is only a routine break when every entry is unassigned.
+    expect(
+      within(getByTestId('parent-timetable-cell-Tue-4')).getByText(
+        'Unassigned Slot',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('parent-timetable-cell-Tue-5')).getByText(
+        'Lunch Break',
+      ),
+    ).toBeTruthy();
     expect(
       within(getByTestId('parent-timetable-cell-Thu-3')).getByText('–'),
     ).toBeTruthy();
     expect(
       within(getByTestId('parent-timetable-cell-Fri-4')).getByText('Science'),
     ).toBeTruthy();
+    expect(
+      getByTestId('parent-timetable-cell-Fri-4-time').props.children,
+    ).toBe('10:55 – 11:40 AM');
 
     // Upcoming classes: first 3 visible, View All reveals the rest
     expect(
@@ -507,6 +521,19 @@ describe('ParentTimetableScreen', () => {
     expect(mondayBreak.getByText('Lunch Break')).toBeTruthy();
     expect(
       within(getByTestId('parent-timetable-daily-Mon-101')).getByText('Done'),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByTestId('parent-timetable-day-Tue'));
+    expect(await findByTestId('parent-timetable-daily-Tue-107')).toBeTruthy();
+    expect(
+      within(getByTestId('parent-timetable-daily-Tue-107')).getByText(
+        'Unassigned Slot',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('parent-timetable-daily-Tue-113')).getByText(
+        'Lunch Break',
+      ),
     ).toBeTruthy();
 
     await fireEvent.press(getByTestId('parent-timetable-view-week'));
@@ -797,4 +824,82 @@ describe('ParentTimetableScreen', () => {
     expect(getByText('School closed')).toBeTruthy();
     expect(queryByTestId('parent-timetable-timeline')).toBeNull();
   });
+
+  it('keeps School Hours scoped to today on the current week even when today has no lessons', async () => {
+    const days = makeParentWeek().days.map(day =>
+      day.day_of_week === 'Wed' ? {...day, entries: []} : day,
+    );
+    mockSupportingReads({week: makeParentWeek({days})});
+
+    const {findByTestId, getByTestId} = await renderScreen();
+    expect(await findByTestId('parent-timetable-grid')).toBeTruthy();
+
+    const total = within(getByTestId('parent-timetable-kpi-total'));
+    expect(
+      total.getByTestId('parent-timetable-kpi-total-value').props.children,
+    ).toBe(0);
+    expect(total.getByText('Today')).toBeTruthy();
+    const hours = within(getByTestId('parent-timetable-kpi-hours'));
+    expect(
+      hours.getByTestId('parent-timetable-kpi-hours-value').props.children,
+    ).toBe('—');
+    expect(hours.getByText('No breaks scheduled')).toBeTruthy();
+  });
+
+  it('shows the supporting loader after children load while period times are pending', async () => {
+    mockSupportingReads();
+    jest
+      .spyOn(timetableApi, 'listPeriods')
+      .mockImplementation(() => new Promise<Period[]>(() => {}));
+
+    const {findByTestId, findByText} = await renderScreen();
+    expect(await findByTestId('parent-timetable-loading')).toBeTruthy();
+    expect(await findByText('Loading timetable details...')).toBeTruthy();
+  });
+
+  it('shows a retryable supporting error when periods fail and refetches on retry', async () => {
+    const {weekSpy} = mockSupportingReads();
+    const periodsSpy = jest.spyOn(timetableApi, 'listPeriods');
+    periodsSpy.mockImplementationOnce(() =>
+      Promise.reject(new Error('Periods failed')),
+    );
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId, queryByTestId} = screen;
+
+    const error = await findByTestId('parent-timetable-supporting-error');
+    expect(within(error).getByText('Could not load period times')).toBeTruthy();
+    expect(within(error).getByText('Periods failed')).toBeTruthy();
+    expect(weekSpy).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(await findByText('Try Again'));
+    await waitFor(() => {
+      expect(periodsSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(weekSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(queryByTestId('parent-timetable-supporting-error')).toBeNull();
+    });
+    expect(await findByTestId('parent-timetable-grid')).toBeTruthy();
+    expect(
+      within(getByTestId('parent-timetable-cell-Mon-1')).getByText('Math'),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['subjects', 'Could not load subjects', 'Subjects failed'],
+    ['teachers', 'Could not load teachers', 'Teachers failed'],
+  ] as const)(
+    'shows a supporting error when %s fail to load',
+    async (resource, title, message) => {
+      mockSupportingReads();
+      const spy =
+        resource === 'subjects'
+          ? jest.spyOn(timetableApi, 'listSubjects')
+          : jest.spyOn(timetableApi, 'listTeachers');
+      spy.mockRejectedValueOnce(new Error(message));
+
+      const {findByTestId} = await renderScreen();
+      const error = await findByTestId('parent-timetable-supporting-error');
+      expect(within(error).getByText(title)).toBeTruthy();
+      expect(within(error).getByText(message)).toBeTruthy();
+    },
+  );
 });

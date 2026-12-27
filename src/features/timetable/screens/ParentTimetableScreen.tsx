@@ -69,7 +69,7 @@ import {
   mergeWeekColumns,
   minutesFromTime,
   parentBreakPeriodIds,
-  parentBreakTitle,
+  parentSlotTitle,
   parentTimelineState,
   periodClockRange,
   resolveEntryTimes,
@@ -388,13 +388,17 @@ export function ParentTimetableScreen(): React.JSX.Element {
     );
   };
 
-  const refresh = () => {
-    void childrenQuery.refetch();
-    void yearsQuery.refetch();
+  const refreshSupporting = () => {
     void subjectsQuery.refetch();
     void periodsQuery.refetch();
     void teachersQuery.refetch();
     void weekQuery.refetch();
+  };
+
+  const refresh = () => {
+    void childrenQuery.refetch();
+    void yearsQuery.refetch();
+    refreshSupporting();
   };
 
   const header = (
@@ -541,6 +545,49 @@ export function ParentTimetableScreen(): React.JSX.Element {
     );
   }
 
+  const supportingLoading =
+    periodsQuery.isLoading ||
+    subjectsQuery.isLoading ||
+    teachersQuery.isLoading;
+  const supportingError =
+    periodsQuery.error || subjectsQuery.error || teachersQuery.error || null;
+
+  if (supportingLoading) {
+    return (
+      <ScrollView
+        style={[styles.scrollView, {backgroundColor: colors.surface}]}
+        contentContainerStyle={styles.content}>
+        {header}
+        <SchoolersLoader
+          testID="parent-timetable-loading"
+          label="Loading timetable details..."
+          style={styles.spinner}
+        />
+      </ScrollView>
+    );
+  }
+
+  if (supportingError) {
+    const supportingTitle = periodsQuery.isError
+      ? 'Could not load period times'
+      : subjectsQuery.isError
+      ? 'Could not load subjects'
+      : 'Could not load teachers';
+    return (
+      <ScrollView
+        style={[styles.scrollView, {backgroundColor: colors.surface}]}
+        contentContainerStyle={styles.content}>
+        {header}
+        <SchoolersErrorState
+          testID="parent-timetable-supporting-error"
+          title={supportingTitle}
+          message={apiErrorMessage(supportingError)}
+          onRetry={refreshSupporting}
+        />
+      </ScrollView>
+    );
+  }
+
   const nextLesson = kpi.next;
   const breakSummary = kpi.breaks.length
     ? `Breaks: ${kpi.breaks
@@ -557,7 +604,11 @@ export function ParentTimetableScreen(): React.JSX.Element {
   const renderTimeline = () => (
     <View testID="parent-timetable-timeline" style={{gap: spacing.space2}}>
       {todayLessons.map(lesson => {
-        const state = parentTimelineState(lesson, nowMinutes);
+        const state = parentTimelineState(
+          lesson,
+          nowMinutes,
+          breakPeriodIds,
+        );
         const tone =
           state.state === 'live'
             ? colors.primary
@@ -565,6 +616,8 @@ export function ParentTimetableScreen(): React.JSX.Element {
             ? colors.success
             : state.state === 'break'
             ? colors.warning
+            : state.state === 'unassigned'
+            ? colors.infoDark
             : colors.textMuted;
         return (
           <View
@@ -590,6 +643,8 @@ export function ParentTimetableScreen(): React.JSX.Element {
                 <Play size={12} color={tone} />
               ) : state.state === 'break' ? (
                 <Coffee size={14} color={tone} />
+              ) : state.state === 'unassigned' ? (
+                <Info size={14} color={tone} />
               ) : (
                 <View
                   style={[styles.markerDot, {backgroundColor: colors.textMuted}]}
@@ -634,6 +689,8 @@ export function ParentTimetableScreen(): React.JSX.Element {
                 ? 'Done'
                 : state.state === 'break'
                 ? 'Break'
+                : state.state === 'unassigned'
+                ? 'Unassigned'
                 : 'Upcoming'}
             </Text>
           </View>
@@ -849,6 +906,10 @@ export function ParentTimetableScreen(): React.JSX.Element {
               );
 
               if (!entry.subject_id) {
+                const isBreakSlot = breakPeriodIds.has(row.id);
+                const slotColor = isBreakSlot
+                  ? colors.warningText
+                  : colors.infoDark;
                 return (
                   <View
                     key={column.day}
@@ -861,15 +922,42 @@ export function ParentTimetableScreen(): React.JSX.Element {
                       },
                     ]}>
                     <View style={styles.chipRow}>
-                      <Coffee size={13} color={colors.warningText} />
+                      {isBreakSlot ? (
+                        <Coffee size={13} color={slotColor} />
+                      ) : (
+                        <Info size={13} color={slotColor} />
+                      )}
                       <Text
                         style={{
-                          color: colors.warningText,
+                          color: slotColor,
                           fontSize: typography.sizes.meta,
                           marginLeft: 4,
                           flexShrink: 1,
                         }}>
-                        {parentBreakTitle(entryStart)}
+                        {parentSlotTitle(
+                          {
+                            key: `${column.day}-${entry.entry_id}`,
+                            entry,
+                            day: column.day,
+                            dayIndex: 0,
+                            date: column.date,
+                            periodId: row.id,
+                            start: entryStart,
+                            end: entryEnd,
+                            startMinutes: entryStartMinutes ?? 0,
+                            endMinutes: entryEndMinutes ?? 0,
+                            baseStart: row.start || null,
+                            baseEnd: row.end || null,
+                            isHolidayOverride: Boolean(
+                              column.isHoliday &&
+                                entry.is_holiday_override,
+                            ),
+                            subject: 'Unassigned',
+                            subjectId: null,
+                            teacher: '',
+                          },
+                          breakPeriodIds,
+                        )}
                       </Text>
                     </View>
                   </View>
@@ -923,6 +1011,19 @@ export function ParentTimetableScreen(): React.JSX.Element {
                       </Text>
                     ) : null}
                   </View>
+                  {entryStart &&
+                  entryEnd &&
+                  (entryStart !== row.start || entryEnd !== row.end) ? (
+                    <Text
+                      testID={`parent-timetable-cell-${column.day}-${row.id}-time`}
+                      style={{
+                        color: colors.textMuted,
+                        fontSize: 10,
+                        marginTop: 2,
+                      }}>
+                      {compactClockRange(entryStart, entryEnd)}
+                    </Text>
+                  ) : null}
                 </View>
               );
             })}
@@ -1028,8 +1129,13 @@ export function ParentTimetableScreen(): React.JSX.Element {
                 lesson.date === todayIso &&
                 lesson.startMinutes <= nowMinutes &&
                 nowMinutes < lesson.endMinutes;
-              const state = !hasSubject
+              const isBreakSlot =
+                !hasSubject && breakPeriodIds.has(lesson.periodId);
+              const isUnassignedSlot = !hasSubject && !isBreakSlot;
+              const state = isBreakSlot
                 ? 'break'
+                : isUnassignedSlot
+                ? 'unassigned'
                 : isLive
                 ? 'live'
                 : isDone
@@ -1037,7 +1143,9 @@ export function ParentTimetableScreen(): React.JSX.Element {
                 : 'upcoming';
               const tone = hasSubject
                 ? subjectTone(lesson.subjectId)
-                : {bg: colors.warningSurface, fg: colors.warningText};
+                : isBreakSlot
+                ? {bg: colors.warningSurface, fg: colors.warningText}
+                : {bg: colors.infoLight, fg: colors.infoDark};
               return (
                 <View
                   key={lesson.key}
@@ -1070,8 +1178,10 @@ export function ParentTimetableScreen(): React.JSX.Element {
                     ]}>
                     {hasSubject ? (
                       subjectIcon(lesson.subject, tone.fg, 13)
-                    ) : (
+                    ) : isBreakSlot ? (
                       <Coffee size={13} color={tone.fg} />
+                    ) : (
+                      <Info size={13} color={tone.fg} />
                     )}
                     <Text
                       numberOfLines={1}
@@ -1084,7 +1194,7 @@ export function ParentTimetableScreen(): React.JSX.Element {
                       }}>
                       {hasSubject
                         ? lesson.subject
-                        : parentBreakTitle(lesson.start)}
+                        : parentSlotTitle(lesson, breakPeriodIds)}
                     </Text>
                     {lesson.isHolidayOverride ? (
                       <Text
@@ -1117,6 +1227,8 @@ export function ParentTimetableScreen(): React.JSX.Element {
                           ? colors.success
                           : state === 'break'
                           ? colors.warningText
+                          : state === 'unassigned'
+                          ? colors.infoDark
                           : colors.textMuted,
                       fontSize: typography.sizes.meta,
                       fontWeight: typography.weights.bold,
@@ -1125,6 +1237,8 @@ export function ParentTimetableScreen(): React.JSX.Element {
                     }}>
                     {state === 'break'
                       ? 'Break'
+                      : state === 'unassigned'
+                      ? 'Unassigned'
                       : state === 'live'
                       ? 'Now'
                       : state === 'done'

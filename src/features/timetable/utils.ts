@@ -338,17 +338,31 @@ export function minutesFromTime(
 
 /** Convert a time value to `HH:MM` 24-hour input format ('' if unparseable). */
 export function toTimeInput(value: string | null | undefined): string {
-  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i.exec(
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i.exec(
     String(value ?? '').trim(),
   );
   if (!match) return '';
   let hours = Number(match[1]);
-  const minutes = match[2];
-  const meridiem = match[3]?.toUpperCase();
-  if (meridiem === 'PM' && hours < 12) hours += 12;
-  if (meridiem === 'AM' && hours === 12) hours = 0;
-  if (hours > 23) return '';
-  return `${pad2(hours)}:${minutes}`;
+  const minutes = Number(match[2]);
+  const seconds = match[3] != null ? Number(match[3]) : 0;
+  const meridiem = match[4]?.toUpperCase();
+  if (
+    !Number.isInteger(hours) ||
+    !Number.isInteger(minutes) ||
+    !Number.isInteger(seconds)
+  ) {
+    return '';
+  }
+  if (minutes > 59 || seconds > 59) return '';
+  if (meridiem) {
+    // 12-hour clocks only allow 1–12; 00:30 AM / 13:00 PM are invalid.
+    if (hours < 1 || hours > 12) return '';
+    if (meridiem === 'PM' && hours < 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+  } else if (hours > 23) {
+    return '';
+  }
+  return `${pad2(hours)}:${pad2(minutes)}`;
 }
 
 /** Convert 24-hour time to 12-hour display format (`8:00 AM`). */
@@ -410,7 +424,26 @@ export function isValidTimeRange(
   start: string | null | undefined,
   end: string | null | undefined,
 ): boolean {
-  return Boolean(start && end && start < end);
+  const startMinutes = minutesFromTime(toTimeInput(start));
+  const endMinutes = minutesFromTime(toTimeInput(end));
+  return (
+    startMinutes != null && endMinutes != null && startMinutes < endMinutes
+  );
+}
+
+/** Human-readable time validation message ('' when the interval is valid). */
+export function timeRangeError(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string {
+  if (!start || !end) return 'Set a start and end time';
+  if (!toTimeInput(start) || !toTimeInput(end)) {
+    return 'Enter valid times in HH:MM format';
+  }
+  if (!isValidTimeRange(start, end)) {
+    return 'The end time must be later than the start time';
+  }
+  return '';
 }
 
 /** Only a real, increasing start/end pair is a usable time interval. */
@@ -496,8 +529,12 @@ export function buildCreatePeriodPayload({
   day,
   periodId,
 }: CreatePeriodPayloadParams): TimetableCreatePeriodPayload {
+  const normalizedStart = toTimeInput(start) || String(start ?? '').trim();
+  const normalizedEnd = toTimeInput(end) || String(end ?? '').trim();
   const payload: TimetableCreatePeriodPayload = {
-    period_time: `${displayTime(start)} - ${displayTime(end)}`,
+    period_time: `${displayTime(normalizedStart)} - ${displayTime(
+      normalizedEnd,
+    )}`,
     subject_id: subjectId ? Number(subjectId) : null,
     teacher_id: teacherId ? Number(teacherId) : null,
     day_of_week: day || null,
@@ -526,8 +563,8 @@ export function buildUpdateEntryPayload({
   const payload: TimetableEntryUpdatePayload = {
     subject_id: subjectId ? Number(subjectId) : null,
     teacher_id: teacherId ? Number(teacherId) : null,
-    period_start_time: start,
-    period_end_time: end,
+    period_start_time: toTimeInput(start) || start,
+    period_end_time: toTimeInput(end) || end,
   };
   if (isHolidayOverride !== undefined) {
     payload.is_holiday_override = isHolidayOverride;
@@ -680,8 +717,7 @@ export function computeParentLessonBounds({
         (lesson.date === todayIso && lesson.startMinutes > nowMinutes),
     ) || null;
 
-  const hoursSource =
-    isCurrentWeek && todayLessons.length ? todayLessons : lessons;
+  const hoursSource = isCurrentWeek ? todayLessons : lessons;
   const bounds = hoursSource.reduce<{
     start: string | null;
     startMinutes: number | null;
@@ -862,16 +898,34 @@ export function buildParentPeriodRows({
     }));
 }
 
-export type ParentTimelineState = 'break' | 'live' | 'done' | 'upcoming';
+export type ParentTimelineState =
+  | 'break'
+  | 'unassigned'
+  | 'live'
+  | 'done'
+  | 'upcoming';
+
+/** Slot title for subject-less entries: routine breaks stay breaks, others are unassigned. */
+export function parentSlotTitle(
+  lesson: ParentLesson,
+  breakPeriodIds: Set<string>,
+): string {
+  return breakPeriodIds.has(lesson.periodId)
+    ? parentBreakTitle(lesson.start)
+    : 'Unassigned Slot';
+}
 
 /** Today's timeline state for a lesson or scheduled break. */
 export function parentTimelineState(
   lesson: ParentLesson,
   nowMinutes: number,
+  breakPeriodIds: Set<string>,
 ): {state: ParentTimelineState; label: string} {
   const hasSubject = Boolean(lesson.entry.subject_id);
   if (!hasSubject) {
-    return {state: 'break', label: parentBreakTitle(lesson.start)};
+    return breakPeriodIds.has(lesson.periodId)
+      ? {state: 'break', label: parentBreakTitle(lesson.start)}
+      : {state: 'unassigned', label: 'Unassigned Slot'};
   }
   if (
     lesson.startMinutes <= nowMinutes &&
@@ -966,12 +1020,45 @@ export function periodRowDuration(
   });
 }
 
+/** Resolve an entry's clock from the entry itself, falling back to its period row. */
+export function resolveTeacherEntryTimes(
+  entry: TeacherTimetableEntry | null | undefined,
+  row: TeacherPeriodRow | null | undefined,
+): [string, string] {
+  const [rowStart = '', rowEnd = ''] = String(row?.period_time || '').split(
+    ' - ',
+  );
+  const fallbackStart = toTimeInput(rowStart);
+  const fallbackEnd = toTimeInput(rowEnd);
+  if (!entry) return [fallbackStart, fallbackEnd];
+  const entryStart = toTimeInput(entry.period_start_time);
+  const entryEnd = toTimeInput(entry.period_end_time);
+  return [entryStart || fallbackStart, entryEnd || fallbackEnd];
+}
+
 export function teacherEntryClock(
   entry: TeacherTimetableEntry | null | undefined,
+  row?: TeacherPeriodRow | null,
 ): string {
+  if (row) {
+    const [start, end] = resolveTeacherEntryTimes(entry, row);
+    return start && end ? `${start} – ${end}` : '';
+  }
   const start = toTimeInput(entry?.period_start_time);
   const end = toTimeInput(entry?.period_end_time);
   return start && end ? `${start} – ${end}` : '';
+}
+
+export function teacherEntryEffectiveDuration(
+  entry: TeacherTimetableEntry | null | undefined,
+  row: TeacherPeriodRow | null | undefined,
+): number {
+  const [start, end] = resolveTeacherEntryTimes(entry, row);
+  const startMinutes = minutesFromTime(start);
+  const endMinutes = minutesFromTime(end);
+  return startMinutes != null && endMinutes != null && endMinutes > startMinutes
+    ? endMinutes - startMinutes
+    : 0;
 }
 
 export interface TeacherFilterValues {
@@ -1303,10 +1390,26 @@ export function buildTeacherTimeline(
   (dayData.entries || []).forEach(entry => {
     if (entry?.period_id != null) byPeriod.set(String(entry.period_id), entry);
   });
+  const closedDay =
+    Boolean(dayData.is_holiday) || dayData.is_school_day === false;
   return rows.map(row => {
-    const entry = byPeriod.get(String(row.period_id)) || null;
+    const rawEntry = byPeriod.get(String(row.period_id)) || null;
+    const [start, end] = resolveTeacherEntryTimes(rawEntry, row);
+    const entry =
+      rawEntry && (start || end)
+        ? {
+            ...rawEntry,
+            period_start_time: start || rawEntry.period_start_time,
+            period_end_time: end || rawEntry.period_end_time,
+          }
+        : rawEntry;
+    const preservesOverride = Boolean(
+      entry?.is_holiday_override && entry?.is_active_on_date !== false,
+    );
     const status =
-      dayData.is_holiday && !entry ? 'Holiday' : teacherEntryStatus(entry, now);
+      closedDay && !preservesOverride
+        ? 'Holiday'
+        : teacherEntryStatus(entry, now);
     return {row, entry, status};
   });
 }
@@ -1579,13 +1682,19 @@ export function isTeacherBusy(
   ignoreEntryId?: number | string | null,
 ): boolean {
   if (!teacherId || !day || !start || !end) return false;
+  const startMinutes = minutesFromTime(toTimeInput(start));
+  const endMinutes = minutesFromTime(toTimeInput(end));
+  if (startMinutes == null || endMinutes == null || startMinutes >= endMinutes) {
+    return false;
+  }
   const slots = busy.get(`${teacherId}|${day}`) || [];
-  return slots.some(
-    slot =>
-      String(slot.entryId) !== String(ignoreEntryId || '') &&
-      slot.start < end &&
-      start < slot.end,
-  );
+  return slots.some(slot => {
+    if (String(slot.entryId) === String(ignoreEntryId || '')) return false;
+    const slotStart = minutesFromTime(slot.start);
+    const slotEnd = minutesFromTime(slot.end);
+    if (slotStart == null || slotEnd == null) return false;
+    return startMinutes < slotEnd && slotStart < endMinutes;
+  });
 }
 
 export function findClassConflict(
@@ -1597,12 +1706,21 @@ export function findClassConflict(
   periodById: Map<string, Period>,
 ): TimetableEntry | null {
   if (!day || !start || !end) return null;
+  const startMinutes = minutesFromTime(toTimeInput(start));
+  const endMinutes = minutesFromTime(toTimeInput(end));
+  if (startMinutes == null || endMinutes == null || startMinutes >= endMinutes) {
+    return null;
+  }
   for (const entry of entries || []) {
     if (entry.day_of_week !== day) continue;
     if (String(entry.entry_id) === String(ignoreEntryId ?? '')) continue;
     const [entryStart, entryEnd] = resolveEntryTimes(entry, periodById);
-    if (!entryStart || !entryEnd) continue;
-    if (start < entryEnd && end > entryStart) return entry;
+    const entryStartMinutes = minutesFromTime(entryStart);
+    const entryEndMinutes = minutesFromTime(entryEnd);
+    if (entryStartMinutes == null || entryEndMinutes == null) continue;
+    if (startMinutes < entryEndMinutes && entryStartMinutes < endMinutes) {
+      return entry;
+    }
   }
   return null;
 }
@@ -1707,11 +1825,8 @@ export function validateAdminPeriodDraft(
 ): AdminPeriodErrors {
   const errors: AdminPeriodErrors = {};
   if (!draft.day) errors.day = 'Choose a day';
-  if (!draft.start || !draft.end) {
-    errors.time = 'Set a start and end time';
-  } else if (!isValidTimeRange(draft.start, draft.end)) {
-    errors.time = 'The end time must be later than the start time';
-  }
+  const timeError = timeRangeError(draft.start, draft.end);
+  if (timeError) errors.time = timeError;
   if (draft.subjectId && !draft.teacherId) {
     errors.teacher = 'Choose a teacher for this lesson';
   }

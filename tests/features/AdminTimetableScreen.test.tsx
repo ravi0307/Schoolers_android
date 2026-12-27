@@ -547,7 +547,8 @@ describe('AdminTimetableScreen', () => {
     expect(within(card1).getByText('Grade 4')).toBeTruthy();
     expect(within(card2).getByText('Grade 5')).toBeTruthy();
     expect(within(card3).getByText('No class teacher assigned')).toBeTruthy();
-    expect(within(card1).getByText('No class teacher assigned')).toBeTruthy();
+    expect(within(card1).getByText('Teacher: Neha Shah')).toBeTruthy();
+    expect(within(card2).getByText('Teacher: Arjun Rao')).toBeTruthy();
 
     // Timetable card header
     expect(getByTestId('admin-timetable-timetable-card')).toBeTruthy();
@@ -617,8 +618,18 @@ describe('AdminTimetableScreen', () => {
         'Short Break (12:00 PM – 12:30 PM)',
       ),
     ).toBeTruthy();
-    expect(queryByTestId('admin-timetable-cell-Mon-4')).toBeNull();
-    expect(queryByTestId('admin-timetable-cell-Fri-4')).toBeNull();
+    // Break cells stay editable per day while the band keeps its label.
+    expect(getByTestId('admin-timetable-cell-Mon-4')).toBeTruthy();
+    expect(
+      getByTestId('admin-timetable-cell-Mon-4').props.accessibilityLabel,
+    ).toBe('Edit unassigned period on Mon at 12:00 PM - 12:30 PM');
+    expect(
+      within(getByTestId('admin-timetable-cell-Mon-4')).getByText('Unassigned'),
+    ).toBeTruthy();
+    expect(
+      getByTestId('admin-timetable-cell-Fri-4').props.accessibilityLabel,
+    ).toBe('Add a period on Fri at 12:00 PM - 12:30 PM');
+    expect(getByTestId('admin-timetable-cell-Sat-4')).toBeTruthy();
 
     // Cells
     const mon1 = within(getByTestId('admin-timetable-cell-Mon-1'));
@@ -704,12 +715,14 @@ describe('AdminTimetableScreen', () => {
 
     const row1 = within(getByTestId('admin-timetable-overview-row-1'));
     expect(row1.getByText('Grade 4')).toBeTruthy();
+    expect(row1.getByText('Neha Shah')).toBeTruthy();
     expect(row1.getByText('8 / 24')).toBeTruthy();
     expect(
       getByTestId('admin-timetable-overview-row-1').props.accessibilityLabel,
     ).toBe('Grade 4, 8 of 24 periods assigned, open class');
     const row2 = within(getByTestId('admin-timetable-overview-row-2'));
     expect(row2.getByText('Grade 5')).toBeTruthy();
+    expect(row2.getByText('Arjun Rao')).toBeTruthy();
     expect(row2.getByText('3 / 24')).toBeTruthy();
     const row3 = within(getByTestId('admin-timetable-overview-row-3'));
     expect(row3.getByText('Grade 6')).toBeTruthy();
@@ -1406,6 +1419,10 @@ describe('AdminTimetableScreen', () => {
     });
     expect(queryByTestId('admin-timetable-delete-dialog')).toBeNull();
     expect(getByTestId('admin-timetable-sheet')).toBeTruthy();
+    const deleteErrorBanner = within(getByTestId('admin-timetable-sheet')).getByTestId(
+      'admin-timetable-form-error',
+    );
+    expect(within(deleteErrorBanner).getByText('Delete failed')).toBeTruthy();
     await fireEvent.press(getByTestId('admin-timetable-cancel'));
     await waitFor(() => {
       expect(queryByTestId('admin-timetable-sheet')).toBeNull();
@@ -1596,5 +1613,377 @@ describe('AdminTimetableScreen', () => {
       getByTestId('admin-timetable-class-card-1').props.accessibilityLabel,
     ).toBe('Grade 4, 0 periods scheduled, 0 empty');
     expect(weekSpy).toHaveBeenCalledWith(1, WEEK_START);
+  });
+
+  it('edits, adds and deletes periods on break rows', async () => {
+    const {createSpy, deleteSpy} = mockAdminReads();
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    // Existing subject-less break entry opens as an editable break period.
+    await fireEvent.press(getByTestId('admin-timetable-cell-Mon-4'));
+    await findByTestId('admin-timetable-sheet');
+    const sheet = within(getByTestId('admin-timetable-sheet'));
+    expect(sheet.getByText('Edit Period')).toBeTruthy();
+    expect(
+      within(getByTestId('admin-timetable-slot-type')).getByText('Break'),
+    ).toBeTruthy();
+    expect(
+      sheet.getByText('Grade 4 · Monday · P4 (4th Period) · weekly template'),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByTestId('admin-timetable-delete'));
+    await findByTestId('admin-timetable-delete-dialog');
+    expect(
+      within(getByTestId('admin-timetable-delete-dialog')).getByText(
+        'This removes the unassigned period on Mon from Grade 4. Other periods are not affected.',
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(getByTestId('admin-timetable-delete-confirm'));
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(405);
+    });
+    expect(
+      within(getByTestId('admin-timetable-notice')).getByText('Period removed'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-sheet')).toBeNull();
+    });
+
+    // An empty break cell opens Add Period for that day and period.
+    await fireEvent.press(getByTestId('admin-timetable-cell-Sat-4'));
+    await findByTestId('admin-timetable-sheet');
+    expect(
+      within(getByTestId('admin-timetable-sheet')).getAllByText('Add Period')
+        .length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      within(getByTestId('admin-timetable-slot-type')).getByText('Break'),
+    ).toBeTruthy();
+    expect(
+      await findByText('Grade 4 · Saturday · P4 (4th Period)'),
+    ).toBeTruthy();
+    await fireEvent.press(getByTestId('admin-timetable-save'));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(1, {
+        period_time: '12:00 PM - 12:30 PM',
+        subject_id: null,
+        teacher_id: null,
+        day_of_week: 'Sat',
+        period_id: 4,
+      });
+    });
+    expect(
+      within(getByTestId('admin-timetable-notice')).getByText(
+        'Period scheduled',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('normalizes single-digit times before conflict checks and saving', async () => {
+    const {createSpy} = mockAdminReads();
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    await fireEvent.press(getByTestId('admin-timetable-add-period'));
+    await findByTestId('admin-timetable-sheet');
+    await chooseDropdownOption(
+      screen,
+      'admin-timetable-form-day',
+      'Thursday',
+    );
+    await fireEvent.changeText(
+      getByTestId('admin-timetable-form-start'),
+      '9:00',
+    );
+    await fireEvent.changeText(
+      getByTestId('admin-timetable-form-end'),
+      '9:45',
+    );
+    await fireEvent.press(getByTestId('admin-timetable-save'));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(1, {
+        period_time: '9:00 AM - 9:45 AM',
+        subject_id: null,
+        teacher_id: null,
+        day_of_week: 'Thu',
+        period_id: undefined,
+      });
+    });
+  });
+
+  it('gates save, clear and copy on successful supporting reads and retries', async () => {
+    const {weekSpy} = mockAdminReads();
+    const subjectsSpy = jest.spyOn(timetableApi, 'listSubjects');
+    subjectsSpy.mockImplementationOnce(() =>
+      Promise.reject(new Error('Subjects failed')),
+    );
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    const banner = await findByTestId('admin-timetable-error');
+    expect(within(banner).getByText('Subjects failed')).toBeTruthy();
+    expect(getByTestId('admin-timetable-retry')).toBeTruthy();
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(true);
+    expect(
+      getByTestId('admin-timetable-copy-open').props.accessibilityState.disabled,
+    ).toBe(true);
+
+    await fireEvent.press(getByTestId('admin-timetable-cell-Mon-1'));
+    await findByTestId('admin-timetable-sheet');
+    expect(
+      getByTestId('admin-timetable-save').props.accessibilityState.disabled,
+    ).toBe(true);
+    await fireEvent.press(getByTestId('admin-timetable-cancel'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-sheet')).toBeNull();
+    });
+
+    await fireEvent.press(getByTestId('admin-timetable-retry'));
+    await waitFor(() => {
+      expect(subjectsSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(queryByTestId('admin-timetable-error')).toBeNull();
+    });
+    expect(weekSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(false);
+    expect(
+      getByTestId('admin-timetable-copy-open').props.accessibilityState.disabled,
+    ).toBe(false);
+  });
+
+  it('disables Add Period while periods fail and recovers after retry', async () => {
+    mockAdminReads();
+    const periodsSpy = jest.spyOn(timetableApi, 'listPeriods');
+    periodsSpy.mockImplementationOnce(() =>
+      Promise.reject(new Error('Periods failed')),
+    );
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    const banner = await findByTestId('admin-timetable-error');
+    expect(within(banner).getByText('Periods failed')).toBeTruthy();
+    expect(
+      getByTestId('admin-timetable-add-period').props.accessibilityState.disabled,
+    ).toBe(true);
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(true);
+
+    await fireEvent.press(getByTestId('admin-timetable-retry'));
+    await waitFor(() => {
+      expect(periodsSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(queryByTestId('admin-timetable-error')).toBeNull();
+    });
+    expect(
+      getByTestId('admin-timetable-add-period').props.accessibilityState.disabled,
+    ).toBe(false);
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(false);
+  });
+
+  it.each<[
+    string,
+    (spies: ReturnType<typeof mockAdminReads>) => void,
+    string,
+  ]>([
+    [
+      'teachers',
+      () => {
+        jest
+          .spyOn(timetableApi, 'listTeachers')
+          .mockImplementationOnce(() =>
+            Promise.reject(new Error('Teachers failed')),
+          );
+      },
+      'Teachers failed',
+    ],
+    [
+      'years',
+      () => {
+        jest
+          .spyOn(timetableApi, 'listAcademicYears')
+          .mockImplementationOnce(() =>
+            Promise.reject(new Error('Years failed')),
+          );
+      },
+      'Years failed',
+    ],
+    [
+      'events',
+      spies => {
+        spies.eventsSpy.mockImplementationOnce(() =>
+          Promise.reject(new Error('Events failed')),
+        );
+      },
+      'Events failed',
+    ],
+    [
+      'class templates',
+      spies => {
+        spies.classTimetableSpy.mockImplementationOnce(() =>
+          Promise.reject(new Error('Templates failed')),
+        );
+      },
+      'Templates failed',
+    ],
+  ])(
+    'shows %s failures in the error banner and retries',
+    async (_name, fail, message) => {
+      const spies = mockAdminReads();
+      fail(spies);
+      const screen = await renderScreen();
+      const banner = await screen.findByTestId('admin-timetable-error');
+      expect(within(banner).getByText(message)).toBeTruthy();
+      expect(screen.getByTestId('admin-timetable-retry')).toBeTruthy();
+    },
+  );
+
+  it('suppresses availability until every class template loads and recovers on retry', async () => {
+    let failTemplates = true;
+    const {classTimetableSpy} = mockAdminReads({
+      classTimetableImpl: async classId => {
+        if (classId === 2 && failTemplates) {
+          throw new Error('Templates failed');
+        }
+        return entriesForClass(classId);
+      },
+    });
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    expect(
+      within(await findByTestId('admin-timetable-error')).getByText(
+        'Templates failed',
+      ),
+    ).toBeTruthy();
+    // Break styling and busy hints are withheld until templates are known.
+    expect(queryByTestId('admin-timetable-break-4')).toBeNull();
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(true);
+
+    await fireEvent.press(getByTestId('admin-timetable-cell-Mon-1'));
+    await findByTestId('admin-timetable-sheet');
+    expect(
+      getByTestId('admin-timetable-save').props.accessibilityState.disabled,
+    ).toBe(true);
+    await fireEvent.press(getByTestId('admin-timetable-form-teacher'));
+    const teacherMenu = dropdownModal(screen);
+    expect(teacherMenu.queryByText(/busy at this time/)).toBeNull();
+    await fireEvent.press(teacherMenu.getByText('Neha Shah'));
+    await fireEvent.press(getByTestId('admin-timetable-cancel'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-sheet')).toBeNull();
+    });
+
+    failTemplates = false;
+    await fireEvent.press(getByTestId('admin-timetable-retry'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-error')).toBeNull();
+      expect(getByTestId('admin-timetable-break-4')).toBeTruthy();
+    });
+    expect(classTimetableSpy.mock.calls.length).toBeGreaterThan(3);
+    expect(
+      getByTestId('admin-timetable-clear-open').props.accessibilityState.disabled,
+    ).toBe(false);
+  });
+
+  it('uses school-wide capacity across all class templates, including orphan periods', async () => {
+    mockAdminReads({
+      classTimetableImpl: async classId =>
+        classId === 3
+          ? [
+              ...CLASS3_ENTRIES,
+              lesson(602, 3, 'Wed', 9, 1, 6),
+            ]
+          : entriesForClass(classId),
+    });
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    // Config periods 1–4 plus orphan period 9 across 3 classes × 6 days.
+    expect(getByTestId('admin-timetable-kpi-periods-value').props.children).toBe(
+      90,
+    );
+    expect(
+      getByTestId('admin-timetable-kpi-scheduled-value').props.children,
+    ).toBe(13);
+    expect(
+      getByTestId('admin-timetable-kpi-unassigned-value').props.children,
+    ).toBe(77);
+    expect(
+      getByTestId('admin-timetable-class-card-1').props.accessibilityLabel,
+    ).toBe('Grade 4, 8 periods scheduled, 22 empty');
+    // The selected class grid does not render another class's orphan row.
+    expect(queryByTestId('admin-timetable-period-9')).toBeNull();
+
+    await fireEvent.press(getByTestId('admin-timetable-class-tab-overview'));
+    expect(
+      getByTestId('admin-timetable-overview-kpi-periods-value').props.children,
+    ).toBe(5);
+    expect(
+      getByTestId('admin-timetable-overview-kpi-unassigned-value').props
+        .children,
+    ).toBe(77);
+  });
+
+  it('discards pending clear, copy and delete actions when their class disappears', async () => {
+    let currentClasses = CLASSES;
+    const {copySpy, deleteSpy} = mockAdminReads({
+      classesImpl: async () => currentClasses,
+    });
+    const screen = await renderScreen();
+    const {findByTestId, findByText, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    // Copy sheet closes when its chosen source class disappears on refresh.
+    await fireEvent.press(getByTestId('admin-timetable-copy-open'));
+    await findByTestId('admin-timetable-copy-sheet');
+    await chooseDropdownOption(
+      screen,
+      'admin-timetable-copy-source',
+      'Grade 5',
+    );
+    currentClasses = [CLASSES[0], CLASSES[2]];
+    await fireEvent.press(getByTestId('admin-timetable-refresh'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-copy-sheet')).toBeNull();
+    });
+    expect(copySpy).not.toHaveBeenCalled();
+
+    // Delete dialog and bound edit draft close when their class disappears.
+    await fireEvent.press(getByTestId('admin-timetable-cell-Mon-1'));
+    await findByTestId('admin-timetable-sheet');
+    await fireEvent.press(getByTestId('admin-timetable-delete'));
+    await findByTestId('admin-timetable-delete-dialog');
+    currentClasses = [CLASSES[2]];
+    await fireEvent.press(getByTestId('admin-timetable-refresh'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-delete-dialog')).toBeNull();
+      expect(queryByTestId('admin-timetable-sheet')).toBeNull();
+    });
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(await findByText('Timetable – Grade 6')).toBeTruthy();
+
+    // Clear dialog closes when its bound class disappears.
+    await fireEvent.press(getByTestId('admin-timetable-clear-open'));
+    await findByTestId('admin-timetable-clear-dialog');
+    currentClasses = [];
+    await fireEvent.press(getByTestId('admin-timetable-refresh'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-timetable-clear-dialog')).toBeNull();
+    });
+    expect(await findByTestId('admin-timetable-empty')).toBeTruthy();
   });
 });

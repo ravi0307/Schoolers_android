@@ -62,10 +62,20 @@ class cards and overview refresh together.
 - **Weekly / Daily** view toggle: weekly grid is period rows × visible days
   (Mon–Sat by default, Sunday only when it has entries/holiday) with cells for
   lessons, breaks, holidays and empty slots; daily view lists one day at a
-  time from the day chips.
+  time from the day chips. Subject-less slots show `Unassigned Slot` unless the
+  period is a routine break (all entries unassigned), which keeps its break
+  title (e.g. `Lunch Break`); this applies to weekly, daily and Today's Schedule
+  views. Moved lessons show their effective entry clock range in the weekly
+  cell (`cell-<day>-<periodId>-time`).
+- **School Hours** KPI is scoped to today whenever the current week is shown,
+  even if today has no lessons.
 - **Upcoming Classes** lists future subject lessons (first 3, View All / Show
   less) and **Schedule Updates** lists moved slots and non-break unassigned
   slots (first 2, View All / Show less).
+- Periods, subjects and teachers are required supporting reads: after children
+  load they show a loader, and failures show a retryable error
+  (`parent-timetable-supporting-error`) whose retry refetches both supporting
+  reads and the week.
 - Loading, error + retry, empty and no-linked-children states are handled.
 - PDF download and Print are web-only: buttons show an informational `Alert`
   ("Downloading the timetable as a PDF / Printing the timetable is only
@@ -95,14 +105,31 @@ class cards and overview refresh together.
    and class-wise workload breakdowns with percent shares, and a weekly
    summary. Empty panels when the week has no lessons.
 
+- Effective entry times: lesson entries resolve their clock range and duration
+  from the entry when set, falling back to the period row (missing entry times
+  are resolved via the shared period lookup). Daily rows/summaries, current /
+  next-period selection and weekly cards all use this effective interval; the
+  weekly cell shows the entry time when it differs from the row
+  (`cell-<day>-<periodId>-time`).
+- Daily Schedule treats `is_holiday` or `is_school_day === false` as a closed
+  day while preserving active holiday overrides; daily counts, total time and
+  class groups only include active subject lessons (`subject_id != null` and
+  `is_active_on_date !== false`). Next period prefers `Current`, otherwise the
+  `Upcoming` entry with the earliest effective start.
+- The week navigator and weekly subtitle span the active tab's visible columns
+  (for example the class tab extends to Sunday when the class has Sunday
+  entries).
+- Class tab checks responsibilities and classes loading/error states before the
+  empty-authorized-classes state, showing loading/error with retry.
 - Header Refresh refetches the active tab's query; PDF download and Print are
   web-only informational alerts.
 - Loading, error + retry, empty and no-responsibilities/classes states are
   handled. Day read is only enabled on the Daily Schedule tab.
 - Entry detail sheet uses the same bottom-sheet component and shows academic
-  events overlapping the entry date.
+  events for the entry's date, including weekly events passed from the visible
+  week.
 
-**Key testIDs:** `teacher-timetable-{refresh,print,export,stat-<key>(-value),tab-<id>,week,day,day-prev,day-next,day-today,loading,error,empty,panel-<id>,search,subject-filter,grid,day-<day>,cell-<day>-<periodId>,legend,day-row-<periodId>,class-select,class-subject-filter,class-grid,class-day-<day>,workload,subject-breakdown-<id>,class-breakdown-<id>,entry-sheet}`.
+**Key testIDs:** `teacher-timetable-{refresh,print,export,stat-<key>(-value),tab-<id>,week,day,day-prev,day-next,day-today,loading,error,empty,panel-<id>,search,subject-filter,grid,day-<day>,cell-<day>-<periodId>,cell-<day>-<periodId>-time,legend,day-row-<periodId>,class-select,class-subject-filter,class-grid,class-day-<day>,workload,subject-breakdown-<id>,class-breakdown-<id>,entry-sheet}`.
 
 ## Admin timetable (`AdminTimetableScreen`)
 
@@ -113,17 +140,21 @@ class cards and overview refresh together.
   **Classes** card section with a Classes / Overview toggle:
   - Classes tab: search by class name and class cards showing teacher
     resolution and `N periods scheduled, M empty` (class teacher resolved from
-    `class_teacher_staff_id` against the teachers list, mirroring web).
+    `class_teacher_staff_id` via the staff-id teacher map, mirroring web).
   - Overview tab: classes/periods-per-day/scheduled/unassigned KPIs and one
     row per class with coverage (`scheduled / total`), teacher and status;
     tapping a row selects that class and returns to the Classes tab.
+  - School-wide capacity, overview totals and class-card counts derive from
+    all loaded class templates plus configured periods, independent of the
+    selected class (orphan periods included); the selected-class grid still
+    renders only its own rows.
 - **Weekly grid**: fixed period/time column plus visible day columns (Mon–Sat
   by default, Sunday only when it has entries/holiday), with day headers showing
   short day, date and academic-event labels (`Event`, `Exam period`, etc.),
   holiday markers and a school-closed notice banner. Period rows show `P1`,
   ordinal label and clock range; periods that are school-wide breaks (entries
-  exist for that period and none has a subject) render as break bands instead
-  of editable cells.
+  exist for that period and none has a subject) render as break bands that keep
+  their label while each day cell stays pressable for edit/add/delete.
 - Cells: lessons show subject, teacher, compact time and paused/`Extra class`
   badges on holidays; empty cells show `Empty`; closed-day empty cells show
   `School closed`. Tapping a cell or lesson opens the edit/add sheet.
@@ -150,16 +181,28 @@ class cards and overview refresh together.
   - Clear: confirms removing the class's scheduled periods; notice
     `N periods cleared from <Class>`.
   - Delete: confirms removing the selected entry; notice `Period removed`.
+  - Edit/clear/copy/delete actions bind the class id/name at initiation; if
+    that class disappears on refresh (or a copy source becomes invalid) the
+    pending sheet/dialog resets, and confirmations/notices use the bound class.
   - Action results and failures render in the inline `admin-timetable-notice`
-    `FormBanner`. Clear/copy/delete failures close their dialog so the notice
-    is visible (delete failure leaves the edit sheet open).
+    `FormBanner`. Clear/copy failures close their dialog so the notice is
+    visible; delete failure keeps the edit sheet open and also shows a form
+    error banner.
+- Supporting read failures (classes, subjects, periods, teachers, academic
+  years, events, class templates, week) surface in the error banner and
+  `admin-timetable-retry` refetches everything. `Add Period` is disabled while
+  periods are unavailable; save/delete/clear/copy are gated on the required
+  reads/templates loading successfully. Break styling and busy-teacher hints
+  are withheld until every class template has loaded.
+- Time inputs are normalized before conflict checks and payloads, and the edit
+  sheet validates with the shared time-range helper.
 - Saving a new period refetches periods in addition to mutation invalidation.
 - Loading, error + retry, no-classes, no-matching-classes, no-periods and
   empty-grid states are handled.
 - Legend lists subject colours for subjects present in the loaded timetables
   plus `Empty`.
 
-**Key testIDs:** `admin-timetable-{refresh,year,week,print,export,kpi-<key>(-value),loading,error,empty,classes-empty,select-class,notice,class-section,class-tab-classes,class-tab-overview,class-search,class-card-<id>,overview-kpi-<key>(-value),overview-row-<id>,copy-open,copy-sheet,copy-source,copy-confirm,copy-cancel,add-period,clear-open,clear-dialog,clear-confirm,clear-cancel,timetable-card,sheet,save,cancel,delete,delete-dialog,delete-confirm,delete-cancel,slot-type,form-day,form-start,form-end,form-subject,form-teacher,form-override,form-error,converting-warning,teacher-busy,form-time-error,form-day-error,form-holiday-note,grid,day-<day>,period-<periodId>,cell-<day>-<periodId>,break-<periodId>,legend,holiday-notice}`.
+**Key testIDs:** `admin-timetable-{refresh,retry,year,week,print,export,kpi-<key>(-value),loading,error,empty,classes-empty,select-class,notice,class-section,class-tab-classes,class-tab-overview,class-search,class-card-<id>,overview-kpi-<key>(-value),overview-row-<id>,copy-open,copy-sheet,copy-source,copy-confirm,copy-cancel,add-period,clear-open,clear-dialog,clear-confirm,clear-cancel,timetable-card,sheet,save,cancel,delete,delete-dialog,delete-confirm,delete-cancel,slot-type,form-day,form-start,form-end,form-subject,form-teacher,form-override,form-error,converting-warning,teacher-busy,form-time-error,form-day-error,form-holiday-note,grid,day-<day>,period-<periodId>,cell-<day>-<periodId>,break-<periodId>,legend,holiday-notice}`.
 
 ## Scope and deferred items
 
@@ -180,24 +223,29 @@ class cards and overview refresh together.
   lessons/bounds/updates/upcoming/period rows/timeline, teacher filters/status/
   workload/breakdowns/daily counts/owned classes, and admin period rows/events/
   breaks/conflicts/drafts/validation/overview/legend helpers.
-- `tests/features/ParentTimetableScreen.test.tsx` — 13 screen tests covering
+- `tests/features/ParentTimetableScreen.test.tsx` — 18 screen tests covering
   header + KPIs + timeline + weekly grid + upcoming/updates, week navigation,
   daily view, child/year switching, export/print alerts, refresh, loading,
-  error + retry and empty states.
-- `tests/features/TeacherTimetableScreen.test.tsx` — 14 screen tests covering
+  error + retry, empty states, supporting-read loader/errors with retry,
+  unassigned vs routine breaks and current-week School Hours scope.
+- `tests/features/TeacherTimetableScreen.test.tsx` — 20 screen tests covering
   weekly stats/grid/legend/detail sheet, search + subject filter, week
   navigation + empty week, daily timeline/summary/day navigation, class tab
   class derivation + filters, empty/loading/error states, workload
-  stats/bars/breakdowns, refresh and export/print notices.
-- `tests/features/AdminTimetableScreen.test.tsx` — 22 screen tests covering
+  stats/bars/breakdowns, refresh and export/print notices, effective entry
+  times, closed-day active counts, active-tab week range and class-scope
+  errors with retry.
+- `tests/features/AdminTimetableScreen.test.tsx` — 33 screen tests covering
   header/KPIs/class cards/grid/holiday/legend, overview, class search/switch,
   week navigation, lesson create with teacher validation + busy warning, new
   period with time validation/day choice, holiday override edit, lesson →
   non-teaching conversion warning, busy teacher/class conflicts, delete,
-  clear, copy, error notices, refresh/year events/export-print notices and
-  loading/error/empty/no-period states.
+  clear, copy, error notices, refresh/year events/export-print notices,
+  loading/error/empty/no-period states, supporting-read failures with retry,
+  template gating, school-wide capacity, bound pending actions and editable
+  break rows.
 - `tests/core/portalRegistry.test.ts` — updated for parent, teacher and admin
   Timetable entries.
 
-Full suite after Phase 8: **27 suites / 336 tests**, `tsc --noEmit` clean,
-ESLint 0 errors/0 warnings.
+Full suite after review fixes: **27 suites / 358 tests**, `tsc --noEmit`
+clean, ESLint 0 errors/0 warnings.
