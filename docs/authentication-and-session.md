@@ -79,14 +79,21 @@ backend still enforces every permission and school scope on each request.
   access token is missing/undecodable/expiring within 30 seconds
   (`REFRESH_SKEW_MS = 30_000`, matching the web client), it refreshes before
   sending.
-- **Single-flight refresh** — concurrent callers share one in-flight
-  `refreshAccessToken()` promise. Token rotation (`updateAccessToken`) writes
-  the new access token to Keystore and memory.
+- **Single-flight refresh** — concurrent callers within the same session
+  share one in-flight `refreshAccessToken()` promise. Token rotation
+  (`updateAccessToken`) writes the new access token to Keystore and memory.
+  Session versioning serialises Keystore writes so a refresh started before a
+  new login (or sign-out) cannot install a stale token or clear the
+  replacement session.
 - **Reactive 401** — a non-auth-free request that returns 401 is retried once
-  (`_retry` flag) with a refreshed token. A second 401 is not retried.
-- **Refresh failure** — clears Keystore tokens, emits the session-expired
-  event; `AuthProvider` clears the TanStack Query cache and the auth store
-  sets `status: 'unauthenticated'`, so `RootNavigator` returns to Login.
+  (`_retry` flag) with a refreshed token only while its originating session
+  is still active. A second 401, or a 401 that arrives after a session swap,
+  is not retried under the replacement account.
+- **Refresh failure** — for the active session, clears Keystore tokens and
+  emits the session-expired event; `AuthProvider` clears the TanStack Query
+  cache and the auth store sets `status: 'unauthenticated'`, so
+  `RootNavigator` returns to Login. A stale-session refresh failure leaves a
+  newer session untouched.
 - `apiErrorMessage()` flattens FastAPI 422 `detail` arrays, returns string
   `detail` messages, and maps timeouts/network failures to friendly text.
 - `resolveMediaUrl()` resolves backend upload/media paths against the API

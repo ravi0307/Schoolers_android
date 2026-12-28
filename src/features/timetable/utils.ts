@@ -683,6 +683,8 @@ export interface ParentBoundsParams {
   todayIndex: number;
   todayIso: string;
   nowMinutes: number;
+  /** Routine break periods; defaults to deriving them from `lessons`. */
+  breakPeriodIds?: Set<string>;
 }
 
 /**
@@ -695,6 +697,7 @@ export function computeParentLessonBounds({
   todayIndex,
   todayIso,
   nowMinutes,
+  breakPeriodIds,
 }: ParentBoundsParams): ParentLessonBounds {
   const todayLessons = isCurrentWeek
     ? lessons.filter(lesson => lesson.dayIndex === todayIndex)
@@ -747,9 +750,14 @@ export function computeParentLessonBounds({
     {start: null, startMinutes: null, end: null, endMinutes: null},
   );
 
+  // Only routine break periods count as breaks; subject-less slots in
+  // assigned periods are unassigned lessons and must not appear here.
+  const routineBreakIds = breakPeriodIds ?? parentBreakPeriodIds(lessons);
+  const isRoutineBreak = (lesson: ParentLesson) =>
+    !lesson.entry.subject_id && routineBreakIds.has(lesson.periodId);
   const breakSource = isCurrentWeek
-    ? todayLessons.filter(lesson => !lesson.entry.subject_id)
-    : lessons.filter(lesson => !lesson.entry.subject_id);
+    ? todayLessons.filter(isRoutineBreak)
+    : lessons.filter(isRoutineBreak);
   const seen = new Set<string>();
   const breaks: {key: string; start: string; end: string}[] = [];
   breakSource.forEach(lesson => {

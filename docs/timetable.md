@@ -235,17 +235,17 @@ class cards and overview refresh together.
   stats/bars/breakdowns, refresh and export/print notices, effective entry
   times, closed-day active counts, active-tab week range and class-scope
   errors with retry.
-- `tests/features/AdminTimetableScreen.test.tsx` — 33 screen tests covering
+- `tests/features/AdminTimetableScreen.test.tsx` — 34 screen tests covering
   header/KPIs/class cards/grid/holiday/legend, overview, class search/switch,
   week navigation, lesson create with teacher validation + busy warning, new
   period with time validation/day choice, holiday override edit, lesson →
   non-teaching conversion warning, busy teacher/class conflicts, delete,
   clear, copy, error notices, refresh/year events/export-print notices,
   loading/error/empty/no-period states, supporting-read failures with retry,
-  template gating, school-wide capacity, bound pending actions and editable
-  break rows.
+  template gating (including refetching), school-wide capacity, bound pending
+  actions and editable break rows.
 - `tests/core/portalRegistry.test.ts` — updated for parent, teacher and admin
   Timetable entries.
 
-Full suite after review fixes: **27 suites / 358 tests**, `tsc --noEmit`
+Full suite after review fixes: **27 suites / 363 tests**, `tsc --noEmit`
 clean, ESLint 0 errors/0 warnings.

@@ -71,7 +71,7 @@ and config in `jest.config.js` (`@/` → `src/`, `@env` →
 |---|---|
 | `tests/security/token.test.ts` | JWT payload decoding, 30s refresh-skew boundary, malformed tokens |
 | `tests/core/secureStorage.test.ts` | Keystore persistence, read/clear, corrupt-entry cleanup, write failure |
-| `tests/core/apiClient.test.ts` | Bearer attachment, proactive refresh, single-flight queue, reactive 401 retry once, refresh failure/session expiry, auth-free paths, `apiErrorMessage`, `resolveMediaUrl` |
+| `tests/core/apiClient.test.ts` | Bearer attachment, proactive refresh, single-flight queue, reactive 401 retry once, refresh failure/session expiry, stale-session refresh/retry isolation, auth-free paths, `apiErrorMessage`, `resolveMediaUrl` |
 | `tests/core/authStore.test.ts` | Bootstrap (no tokens / cached / tokens-only / partial), sign-in, role validation, `/auth/me` failure handling, cache contents, sign-out, session expiry |
 | `tests/core/portalRegistry.test.ts` | 8 roles, feature sanitisation + fail-closed, portal mapping, status/role/feature gates |
 | `tests/features/authenticationValidation.test.ts` | Login/reset Zod schemas, messages, OTP sanitizer |

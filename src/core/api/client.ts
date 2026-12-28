@@ -5,6 +5,7 @@ import {
   emitSessionExpired,
   getAccessToken,
   getRefreshToken,
+  getSessionVersion,
   updateAccessToken,
 } from '@/core/auth/session';
 import {tokenNeedsRefresh} from '@/core/security/token';
@@ -12,6 +13,12 @@ import type {RefreshResponse} from './types';
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
+  _sessionVersion?: number;
+}
+
+interface RefreshState {
+  version: number;
+  promise: Promise<string>;
 }
 
 /**
@@ -44,30 +51,48 @@ export const apiClient = axios.create({
   },
 });
 
-let refreshPromise: Promise<string> | null = null;
+let refreshState: RefreshState | null = null;
 
-async function expireSession(): Promise<void> {
-  await clearSessionTokens();
-  emitSessionExpired();
+function sessionChangedError(): Error {
+  return new Error('Your session changed while the request was in flight.');
+}
+
+async function expireSession(expectedVersion: number): Promise<void> {
+  if (getSessionVersion() !== expectedVersion) {
+    return;
+  }
+  const cleared = await clearSessionTokens(expectedVersion);
+  // A newer login may have started while the clear was persisting.
+  if (cleared) {
+    emitSessionExpired();
+  }
 }
 
 /**
  * Rotates the access token using the stored refresh token. Concurrent callers
- * share one in-flight refresh request (single-flight). Any refresh failure
- * clears the session and notifies listeners, matching the web client.
+ * within the same session share one in-flight refresh request
+ * (single-flight). A refresh bound to an older session never installs its
+ * token or clears a replacement session. Any refresh failure for the active
+ * session clears it and notifies listeners, matching the web client.
  */
-export function refreshAccessToken(): Promise<string> {
-  if (refreshPromise) {
-    return refreshPromise;
+export function refreshAccessToken(expectedVersion?: number): Promise<string> {
+  const version = expectedVersion ?? getSessionVersion();
+  if (version !== getSessionVersion()) {
+    return Promise.reject(sessionChangedError());
+  }
+  if (refreshState && refreshState.version === version) {
+    return refreshState.promise;
   }
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
-    return expireSession().then(() => {
+    return expireSession(version).then(() => {
       throw new Error('Your session has expired. Please sign in again.');
     });
   }
 
-  refreshPromise = (async () => {
+  const state = {version} as RefreshState;
+  refreshState = state;
+  const promise = (async () => {
     try {
       // Bare axios call so the refresh request never re-enters the
       // interceptors that triggered it.
@@ -85,28 +110,53 @@ export function refreshAccessToken(): Promise<string> {
       if (!data || typeof data.access_token !== 'string' || !data.access_token) {
         throw new Error('The server returned an invalid session refresh.');
       }
-      await updateAccessToken(data.access_token);
+      if (getSessionVersion() !== version) {
+        throw sessionChangedError();
+      }
+      await updateAccessToken(data.access_token, version);
+      if (getSessionVersion() !== version) {
+        throw sessionChangedError();
+      }
       return data.access_token;
     } catch (error) {
-      await expireSession();
+      if (getSessionVersion() === version) {
+        await expireSession(version);
+      }
       throw error;
     } finally {
-      refreshPromise = null;
+      if (refreshState === state) {
+        refreshState = null;
+      }
     }
   })();
-
-  return refreshPromise;
+  state.promise = promise;
+  return promise;
 }
 
 apiClient.interceptors.request.use(async config => {
   if (isAuthFreeUrl(config.url)) {
     return config;
   }
+  const retriable = config as RetriableRequestConfig;
+  const currentVersion = getSessionVersion();
+  if (
+    retriable._sessionVersion !== undefined &&
+    retriable._sessionVersion !== currentVersion
+  ) {
+    // A retried request (or one prepared before a session swap) must never be
+    // sent under a replacement account.
+    throw sessionChangedError();
+  }
+  const version = retriable._sessionVersion ?? currentVersion;
+  retriable._sessionVersion = version;
   let token = getAccessToken();
   const refreshToken = getRefreshToken();
   if (refreshToken && tokenNeedsRefresh(token)) {
     // Refresh proactively so parallel screen requests do not all 401 first.
-    token = await refreshAccessToken();
+    token = await refreshAccessToken(version);
+  }
+  if (getSessionVersion() !== version) {
+    throw sessionChangedError();
   }
   if (token) {
     config.headers.set('Authorization', `Bearer ${token}`);
@@ -119,15 +169,21 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const original = error.config as RetriableRequestConfig | undefined;
     const status = error.response?.status;
+    const requestVersion = original?._sessionVersion;
     if (
       status === 401 &&
       original &&
       !original._retry &&
       !isAuthFreeUrl(original.url) &&
+      requestVersion !== undefined &&
+      requestVersion === getSessionVersion() &&
       getRefreshToken()
     ) {
       original._retry = true;
-      const token = await refreshAccessToken();
+      const token = await refreshAccessToken(requestVersion);
+      if (getSessionVersion() !== requestVersion) {
+        throw sessionChangedError();
+      }
       original.headers.set('Authorization', `Bearer ${token}`);
       return apiClient(original);
     }
@@ -200,5 +256,5 @@ export function resolveMediaUrl(url?: string | null): string {
 
 /** Test helper: clears module-level refresh state between test cases. */
 export function resetApiClientForTests(): void {
-  refreshPromise = null;
+  refreshState = null;
 }

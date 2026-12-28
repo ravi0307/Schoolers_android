@@ -327,6 +327,7 @@ export function AdminTimetableScreen(): React.JSX.Element {
   const templatesReady =
     classIds.length > 0 &&
     !classTimetablesLoading &&
+    !classTimetablesQueries.some(query => query.isFetching) &&
     !classTimetablesError &&
     classIds.every((_, index) => classTimetablesQueries[index]?.isSuccess);
   const classesReady = !classesQuery.isLoading && !classesQuery.isError;

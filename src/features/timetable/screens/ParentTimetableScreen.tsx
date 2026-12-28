@@ -334,8 +334,9 @@ export function ParentTimetableScreen(): React.JSX.Element {
         todayIndex,
         todayIso,
         nowMinutes,
+        breakPeriodIds,
       }),
-    [weekLessons, isCurrentWeek, todayIndex, todayIso, nowMinutes],
+    [weekLessons, isCurrentWeek, todayIndex, todayIso, nowMinutes, breakPeriodIds],
   );
 
   const scheduleUpdates = useMemo(

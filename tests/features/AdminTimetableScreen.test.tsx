@@ -1898,6 +1898,49 @@ describe('AdminTimetableScreen', () => {
     ).toBe(false);
   });
 
+  it('blocks saving while class templates are refetching', async () => {
+    let holdTemplates = false;
+    let templatesHeld = false;
+    let releaseTemplates!: () => void;
+    const templatesGate = new Promise<void>(resolve => {
+      releaseTemplates = resolve;
+    });
+    mockAdminReads({
+      classTimetableImpl: async classId => {
+        if (holdTemplates) {
+          templatesHeld = true;
+          await templatesGate;
+        }
+        return entriesForClass(classId);
+      },
+    });
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId} = screen;
+    await findByTestId('admin-timetable-grid');
+
+    await fireEvent.press(getByTestId('admin-timetable-cell-Mon-1'));
+    await findByTestId('admin-timetable-sheet');
+    expect(
+      getByTestId('admin-timetable-save').props.accessibilityState.disabled,
+    ).toBe(false);
+
+    holdTemplates = true;
+    await fireEvent.press(getByTestId('admin-timetable-refresh'));
+    await waitFor(() => {
+      expect(templatesHeld).toBe(true);
+    });
+    expect(
+      getByTestId('admin-timetable-save').props.accessibilityState.disabled,
+    ).toBe(true);
+
+    releaseTemplates();
+    await waitFor(() => {
+      expect(
+        getByTestId('admin-timetable-save').props.accessibilityState.disabled,
+      ).toBe(false);
+    });
+  });
+
   it('uses school-wide capacity across all class templates, including orphan periods', async () => {
     mockAdminReads({
       classTimetableImpl: async classId =>
