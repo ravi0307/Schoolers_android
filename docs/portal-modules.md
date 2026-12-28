@@ -13,6 +13,10 @@ Parent Announcements + Parent & Teacher Notifications.
 >
 > **Phase 7 update:** Admin Leave is now implemented (`AdminLeave` screen) and
 > appears in the admin/sub-admin drawer. See `docs/leave.md`.
+>
+> **Phase 8 update:** Timetable is now implemented for parent (`ParentTimetable`),
+> teacher (`TeacherTimetable`) and admin/sub-admin (`AdminTimetable`) and appears
+> in those drawers. See `docs/timetable.md`.
 
 ## Navigation & drawer
 
@@ -22,10 +26,10 @@ drawer lists only modules from `portalRegistry.ts` whose `status ===
 
 | Role | Drawer entries (implemented) |
 |---|---|
-| `parent` | Home, **Announcements**, **Notifications**, **Attendance** (Phase 5), **Leave** (Phase 6), **My Profile**, Sign out |
-| `teacher` | Home (Dashboard), **Notifications**, **Attendance** (Phase 5), **My Profile**, Sign out |
+| `parent` | Home, **Announcements**, **Notifications**, **Attendance** (Phase 5), **Timetable** (Phase 8), **Leave** (Phase 6), **My Profile**, Sign out |
+| `teacher` | Home (Dashboard), **Notifications**, **Attendance** (Phase 5), **Timetable** (Phase 8), **My Profile**, Sign out |
 | `staff` | Home (Broadcast), **My Profile**, Sign out |
-| `admin` / `subadmin` | Home (Dashboard), **Attendance** (Phase 5, staff), **Leave** (Phase 7, review), **My Profile**, Sign out |
+| `admin` / `subadmin` | Home (Dashboard), **Attendance** (Phase 5, staff), **Timetable** (Phase 8), **Leave** (Phase 7, review), **My Profile**, Sign out |
 | `pilot` | Home (Vehicle Status), **My Profile**, Sign out |
 | `master` / `submaster` | Home (Schools), **My Profile**, Sign out |
 

@@ -12,6 +12,11 @@ import {ParentAttendanceScreen} from '@/features/attendance';
 import {AdminLeaveScreen, ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
 import {AdminAttendanceScreen} from '@/features/attendance/screens/AdminAttendanceScreen';
+import {
+  AdminTimetableScreen,
+  ParentTimetableScreen,
+  TeacherTimetableScreen,
+} from '@/features/timetable';
 import {useTheme} from '@/design-system';
 import {PortalShell} from './PortalShell';
 import {getPortalForRole, type PortalDefinition} from './portalRegistry';
@@ -74,6 +79,10 @@ function PortalStack({
             name="ParentAttendance"
             component={ParentAttendanceScreen}
           />
+          <Stack.Screen
+            name="ParentTimetable"
+            component={ParentTimetableScreen}
+          />
           <Stack.Screen name="ParentLeave" component={ParentLeaveScreen} />
         </>
       ) : null}
@@ -87,6 +96,10 @@ function PortalStack({
             name="TeacherAttendance"
             component={TeacherAttendanceScreen}
           />
+          <Stack.Screen
+            name="TeacherTimetable"
+            component={TeacherTimetableScreen}
+          />
         </>
       ) : null}
       {portal.key === 'admin' ? (
@@ -94,6 +107,10 @@ function PortalStack({
           <Stack.Screen
             name="AdminAttendance"
             component={AdminAttendanceScreen}
+          />
+          <Stack.Screen
+            name="AdminTimetable"
+            component={AdminTimetableScreen}
           />
           <Stack.Screen name="AdminLeave" component={AdminLeaveScreen} />
         </>
