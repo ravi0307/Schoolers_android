@@ -761,11 +761,13 @@ describe('parent timetable helpers', () => {
         end: '09:30',
         startMinutes: 540,
         endMinutes: 570,
-        entry: makeEntry({entry_id: 2, subject_id: null}),
+        entry: makeEntry({entry_id: 2, period_id: 2, subject_id: null}),
+        periodId: '2',
         subjectId: null,
         subject: 'Unassigned',
         teacher: '',
       }),
+
       parentLesson({
         key: 'today-english',
         day: 'Wed',
@@ -886,6 +888,69 @@ describe('parent timetable helpers', () => {
       breaks: [],
       scope: 'Today',
     });
+  });
+
+  it('excludes unassigned slots in assigned periods from School Hours breaks', () => {
+    const todayIso = '2026-12-23';
+    const lessons = [
+      parentLesson({
+        key: 'math',
+        day: 'Wed',
+        dayIndex: 2,
+        date: todayIso,
+        start: '08:00',
+        end: '08:45',
+        startMinutes: 480,
+        endMinutes: 525,
+        entry: makeEntry({entry_id: 1, period_id: 1, subject_id: 1}),
+        periodId: '1',
+        subjectId: 1,
+        subject: 'Math',
+      }),
+      parentLesson({
+        key: 'unassigned',
+        day: 'Wed',
+        dayIndex: 2,
+        date: todayIso,
+        start: '09:00',
+        end: '09:30',
+        startMinutes: 540,
+        endMinutes: 570,
+        entry: makeEntry({entry_id: 2, period_id: 1, subject_id: null}),
+        periodId: '1',
+        subjectId: null,
+        subject: 'Unassigned',
+        teacher: '',
+      }),
+      parentLesson({
+        key: 'break',
+        day: 'Wed',
+        dayIndex: 2,
+        date: todayIso,
+        start: '12:00',
+        end: '12:30',
+        startMinutes: 720,
+        endMinutes: 750,
+        entry: makeEntry({entry_id: 3, period_id: 2, subject_id: null}),
+        periodId: '2',
+        subjectId: null,
+        subject: 'Unassigned',
+        teacher: '',
+      }),
+    ];
+
+    const bounds = computeParentLessonBounds({
+      lessons,
+      isCurrentWeek: true,
+      todayIndex: 2,
+      todayIso,
+      nowMinutes: 600,
+      breakPeriodIds: new Set(['2']),
+    });
+
+    expect(bounds.breaks).toEqual([
+      {key: '12:00-12:30', start: '12:00', end: '12:30'},
+    ]);
   });
 
   it('builds moved and unassigned schedule updates sorted newest first', () => {
@@ -1690,14 +1755,36 @@ describe('teacher timetable helpers', () => {
       'Holiday',
     ]);
 
-    // Missing entry times fall back to the period row, while explicit times win.
-    const resolvedTimeline = buildTeacherTimeline(
+    // Missing entry times fall back to the period row.
+    const fallbackTimeline = buildTeacherTimeline(
       {
         ...day,
         date: '2026-12-23',
         entries: [
           makeTeacherEntry({
             entry_id: 8,
+            date: '2026-12-23',
+            period_id: 2,
+            period_start_time: null,
+            period_end_time: null,
+          }),
+        ],
+      },
+      rows,
+      now,
+    );
+    expect(fallbackTimeline[1].entry?.period_start_time).toBe('09:45');
+    expect(fallbackTimeline[1].entry?.period_end_time).toBe('10:30');
+    expect(fallbackTimeline[1].status).toBe('Current');
+
+    // Explicit entry times win over the period row.
+    const resolvedTimeline = buildTeacherTimeline(
+      {
+        ...day,
+        date: '2026-12-23',
+        entries: [
+          makeTeacherEntry({
+            entry_id: 9,
             date: '2026-12-23',
             period_id: 1,
             period_start_time: '10:00:00',

@@ -29,9 +29,21 @@ interface RecordedCall {
   data: unknown;
 }
 
+type MockResult = {status: number; data: unknown};
+
 type MockHandler = (
   config: InternalAxiosRequestConfig,
-) => {status: number; data: unknown};
+) => MockResult | Promise<MockResult>;
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return {promise, resolve, reject};
+}
 
 const originalApiAdapter = apiClient.defaults.adapter;
 const originalAxiosAdapter = axios.defaults.adapter;
@@ -48,7 +60,7 @@ function installMockAdapter(handler: MockHandler): {calls: RecordedCall[]} {
       authorization: (headers.get('Authorization') as string | null) ?? null,
       data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data,
     });
-    const {status, data} = handler(config);
+    const {status, data} = await handler(config);
     const response: AxiosResponse = {
       data,
       status,
@@ -259,6 +271,129 @@ describe('API client', () => {
 
     expect(tokens).toEqual([freshToken, freshToken, freshToken]);
     expect(calls.filter(call => call.url.endsWith('/auth/refresh'))).toHaveLength(1);
+  });
+
+  it('does not let a stale refresh overwrite a replacement login session', async () => {
+    const oldToken = makeJwt(-60);
+    const staleRotatedToken = makeJwt(1200);
+    await setSessionTokens({accessToken: oldToken, refreshToken: 'refresh-old'});
+    const expired = jest.fn();
+    const unsubscribe = onSessionExpired(expired);
+    const refreshStarted = deferred<void>();
+    const refreshGate = deferred<MockResult>();
+    installMockAdapter(config => {
+      if (isRefresh(config)) {
+        refreshStarted.resolve();
+        return refreshGate.promise;
+      }
+      return {status: 200, data: {ok: true}};
+    });
+
+    const pendingRefresh = refreshAccessToken();
+    await refreshStarted.promise;
+
+    const newAccessToken = makeJwt(900);
+    await setSessionTokens({
+      accessToken: newAccessToken,
+      refreshToken: 'refresh-new',
+    });
+
+    refreshGate.resolve({
+      status: 200,
+      data: {access_token: staleRotatedToken},
+    });
+    await expect(pendingRefresh).rejects.toBeTruthy();
+
+    expect(getAccessToken()).toBe(newAccessToken);
+    expect(getRefreshToken()).toBe('refresh-new');
+    await expect(loadTokens()).resolves.toEqual({
+      accessToken: newAccessToken,
+      refreshToken: 'refresh-new',
+    });
+    expect(expired).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('does not resend a stale request under a replacement session after a 401', async () => {
+    const oldAccessToken = makeJwt(600);
+    const newAccessToken = makeJwt(900);
+    await setSessionTokens({
+      accessToken: oldAccessToken,
+      refreshToken: 'refresh-old',
+    });
+    const expired = jest.fn();
+    const unsubscribe = onSessionExpired(expired);
+    const requestStarted = deferred<void>();
+    const responseGate = deferred<MockResult>();
+    const {calls} = installMockAdapter(config => {
+      if (isRefresh(config)) {
+        return {status: 200, data: {access_token: makeJwt(1200)}};
+      }
+      if (config.url === '/auth/me') {
+        requestStarted.resolve();
+        return responseGate.promise;
+      }
+      return {status: 404, data: {}};
+    });
+
+    const pendingRequest = authApi.me();
+    await requestStarted.promise;
+
+    await setSessionTokens({
+      accessToken: newAccessToken,
+      refreshToken: 'refresh-new',
+    });
+    responseGate.resolve({status: 401, data: {detail: 'Token expired'}});
+
+    await expect(pendingRequest).rejects.toBeTruthy();
+
+    expect(calls.filter(call => call.url.endsWith('/auth/refresh'))).toHaveLength(0);
+    const meCalls = calls.filter(call => call.url.endsWith('/auth/me'));
+    expect(meCalls).toHaveLength(1);
+    expect(meCalls[0].authorization).toBe(`Bearer ${oldAccessToken}`);
+    expect(getAccessToken()).toBe(newAccessToken);
+    expect(getRefreshToken()).toBe('refresh-new');
+    expect(expired).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it('does not send a request waiting on a proactive refresh after a replacement login', async () => {
+    await setSessionTokens({
+      accessToken: makeJwt(-60),
+      refreshToken: 'refresh-old',
+    });
+    const refreshStarted = deferred<void>();
+    const refreshGate = deferred<MockResult>();
+    const {calls} = installMockAdapter(config => {
+      if (isRefresh(config)) {
+        refreshStarted.resolve();
+        return refreshGate.promise;
+      }
+      return {status: 200, data: {ok: true}};
+    });
+
+    const pendingRequest = authApi.me();
+    await refreshStarted.promise;
+
+    const newAccessToken = makeJwt(900);
+    await setSessionTokens({
+      accessToken: newAccessToken,
+      refreshToken: 'refresh-new',
+    });
+    refreshGate.resolve({
+      status: 200,
+      data: {access_token: makeJwt(1200)},
+    });
+
+    await expect(pendingRequest).rejects.toBeTruthy();
+
+    expect(calls.filter(call => call.url.endsWith('/auth/me'))).toHaveLength(0);
+    expect(getAccessToken()).toBe(newAccessToken);
+    expect(getRefreshToken()).toBe('refresh-new');
+    await expect(loadTokens()).resolves.toEqual({
+      accessToken: newAccessToken,
+      refreshToken: 'refresh-new',
+    });
   });
 });
 
