@@ -1,11 +1,12 @@
+/**
+ * Admin subjects screen — subject catalog with search/status/sort filters,
+ * summary KPIs, pagination and a create/edit form plus activate/deactivate
+ * confirmations. Mirrors `schoolers_frontend/src/pages/admin/AdminSubjects.jsx`.
+ */
+
 import React, {useCallback, useMemo, useState} from 'react';
-import {
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import {Eye} from 'lucide-react-native';
+import {ScrollView, StyleSheet, Text, View} from 'react-native';
+import {BookOpen, Plus} from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
 import {
   SchoolersBadge,
@@ -14,22 +15,51 @@ import {
   SchoolersCard,
   SchoolersConfirmationDialog,
   SchoolersDropdown,
-  SchoolersEmptyState as SES,
+  SchoolersEmptyState,
+  SchoolersErrorState,
   SchoolersInput,
+  SchoolersLoader,
   SchoolersPagination,
   SchoolersSearchBar,
   useTheme,
 } from '@/design-system';
 import {FormBanner} from '@/shared/components/FormBanner';
-import {filterSubjects} from '@/features/academics/utils';
-import {useSubjects, useCreateSubject, useUpdateSubject, useActivateSubject, useDeactivateSubject} from '@/features/academics/hooks';
+import {
+  filterSubjects,
+  SUBJECT_SORT_OPTIONS,
+  SUBJECT_STATUS_OPTIONS,
+} from '@/features/academics/utils';
+import {
+  useActivateSubject,
+  useCreateSubject,
+  useDeactivateSubject,
+  useSubjects,
+  useUpdateSubject,
+} from '@/features/academics/hooks';
+
+const PAGE_SIZE = 10;
+
+type StatusFilter = 'all' | 'active' | 'inactive';
+type SortFilter = 'A-Z' | 'Z-A';
+
+interface ToggleTarget {
+  id: number;
+  toActive: boolean;
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 export function AdminSubjectsScreen(): React.JSX.Element {
-  const {colors, spacing, typography} = useTheme();
+  const {colors, spacing, typography, radii} = useTheme();
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [sortBy, setSortBy] = useState<'A-Z' | 'Z-A'>('A-Z');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [sortBy, setSortBy] = useState<SortFilter>('A-Z');
+  const [page, setPage] = useState(1);
 
   const subjectsQuery = useSubjects();
   const createSubject = useCreateSubject();
@@ -38,41 +68,65 @@ export function AdminSubjectsScreen(): React.JSX.Element {
   const deactivateSubject = useDeactivateSubject();
 
   const subjects = useMemo(() => subjectsQuery.data ?? [], [subjectsQuery.data]);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
   const [subjectDescription, setSubjectDescription] = useState('');
+  const [nameError, setNameError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [activatingId, setActivatingId] = useState<number | null>(null);
-  const [deactivatingId, setDeactivatingId] = useState<number | null>(null);
+
+  const [toggleTarget, setToggleTarget] = useState<ToggleTarget | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
 
   const filteredSubjects = useMemo(
     () => filterSubjects(subjects, {search, status: statusFilter, sortBy}),
     [subjects, search, statusFilter, sortBy],
   );
 
+  const totalPages = Math.max(1, Math.ceil(filteredSubjects.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageItems = filteredSubjects.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
   const totalSubjects = subjects.length;
   const activeSubjects = subjects.filter(s => s.is_active).length;
-  const inactiveSubjects = subjects.filter(s => !s.is_active).length;
+  const inactiveSubjects = totalSubjects - activeSubjects;
+  const classesAssignedTotal = subjects.reduce(
+    (sum, s) => sum + (s.classes_assigned || 0),
+    0,
+  );
 
-  const openForm = useCallback((editing: boolean, id?: number) => {
+  const hasActiveFilters =
+    search.trim() !== '' || statusFilter !== 'all' || sortBy !== 'A-Z';
+
+  const openCreate = useCallback(() => {
+    setEditingId(null);
+    setSubjectName('');
+    setSubjectCode('');
+    setSubjectDescription('');
+    setNameError(null);
+    setFormError(null);
     setFormOpen(true);
-    if (editing && id != null) {
-      const subj = subjects.find(s => s.subject_id === id);
-      if (subj) {
-        setSubjectName(subj.name);
-        setSubjectCode(subj.code || '');
-        setSubjectDescription(subj.description || '');
-        setEditingId(id);
-      }
-    } else {
-      setEditingId(null);
-      setSubjectName('');
-      setSubjectCode('');
-      setSubjectDescription('');
-    }
-  }, [subjects]);
+  }, []);
+
+  const openEdit = useCallback(
+    (id: number) => {
+      const subject = subjects.find(s => s.subject_id === id);
+      if (!subject) return;
+      setEditingId(id);
+      setSubjectName(subject.name || '');
+      setSubjectCode(subject.code || '');
+      setSubjectDescription(subject.description || '');
+      setNameError(null);
+      setFormError(null);
+      setFormOpen(true);
+    },
+    [subjects],
+  );
 
   const closeForm = useCallback(() => {
     setFormOpen(false);
@@ -80,259 +134,568 @@ export function AdminSubjectsScreen(): React.JSX.Element {
     setSubjectName('');
     setSubjectCode('');
     setSubjectDescription('');
+    setNameError(null);
     setFormError(null);
   }, []);
 
   const handleSave = async () => {
-    if (!subjectName.trim()) return;
-    if (editingId) {
-      try {
-        await updateSubject.mutateAsync({
-          id: editingId,
-          payload: {name: subjectName, code: subjectCode, description: subjectDescription},
-        });
-        closeForm();
-      } catch (err) {
-        setFormError(apiErrorMessage(err));
-      }
-    } else {
-      try {
-        await createSubject.mutateAsync({name: subjectName, code: subjectCode, description: subjectDescription});
-        closeForm();
-      } catch (err) {
-        setFormError(apiErrorMessage(err));
-      }
+    const trimmedName = subjectName.trim();
+    if (!trimmedName) {
+      setNameError('Enter a subject name');
+      return;
     }
-  };
-
-  const handleActivate = async () => {
-    if (!activatingId) return;
+    const payload = {
+      name: trimmedName,
+      code: subjectCode.trim() || undefined,
+      description: subjectDescription.trim() || undefined,
+    };
     try {
-      await activateSubject.mutateAsync(activatingId);
-      setActivatingId(null);
+      if (editingId != null) {
+        await updateSubject.mutateAsync({id: editingId, payload});
+      } else {
+        await createSubject.mutateAsync(payload);
+      }
       closeForm();
-    } catch {
-      // inline error
+    } catch (err) {
+      setFormError(apiErrorMessage(err));
     }
   };
 
-  const handleDeactivate = async () => {
-    if (!deactivatingId) return;
+  const handleToggle = async () => {
+    if (!toggleTarget) return;
     try {
-      await deactivateSubject.mutateAsync(deactivatingId);
-      setDeactivatingId(null);
-      closeForm();
-    } catch {
-      // inline error
+      if (toggleTarget.toActive) {
+        await activateSubject.mutateAsync(toggleTarget.id);
+      } else {
+        await deactivateSubject.mutateAsync(toggleTarget.id);
+      }
+      setToggleTarget(null);
+    } catch (err) {
+      setToggleError(apiErrorMessage(err));
+      setToggleTarget(null);
     }
   };
 
-  const emptyStateMsg =
-    subjects.length === 0
-      ? 'Add your first subject to get started.'
-      : 'No subjects match the current filters.';
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setSortBy('A-Z');
+    setPage(1);
+  };
 
-  const footerBtns = (
-    <View style={{flexDirection: 'row', justifyContent: 'flex-end', gap: 8}}>
-      <SchoolersButton
-        label="Cancel"
-        variant="outline"
-        onPress={closeForm}
-        disabled={createSubject.isPending || updateSubject.isPending}
-      />
-      <SchoolersButton
-        testID="admin-subjects-form-save"
-        label={createSubject.isPending || updateSubject.isPending ? 'Saving...' : editingId ? 'Save Changes' : 'Add Subject'}
-        variant="primary"
-        onPress={handleSave}
-        loading={createSubject.isPending || updateSubject.isPending}
-      />
-    </View>
-  );
-
-  const formBody = formOpen ? (
-    <View style={{gap: spacing.space3}}>
-      {(createSubject.isError || updateSubject.isError) && (
-        <FormBanner
-          testID="admin-subjects-form-error"
-          tone="error"
-          message={formError ?? apiErrorMessage(createSubject.error ?? updateSubject.error)}
-        />
-      )}
-      <SchoolersInput
-        testID="admin-subjects-name-input"
-        label="Subject name"
-        required
-        value={subjectName}
-        onChangeText={setSubjectName}
-        placeholder="e.g. Mathematics"
-        error={!subjectName.trim() ? 'Enter a subject name' : undefined}
-      />
-      <SchoolersInput
-        label="Subject code"
-        value={subjectCode}
-        onChangeText={setSubjectCode}
-        placeholder="e.g. MATH"
-        error={createSubject.isError || updateSubject.isError ? 'Could not create subject' : undefined}
-      />
-      <View style={{marginTop: 8}}>
-        <Text style={{color: colors.textMuted, fontSize: 12}}>Description</Text>
-        <Text style={{color: colors.textMuted, fontSize: 12}}>Optional, max 200 chars</Text>
+  if (subjectsQuery.isLoading) {
+    return (
+      <View
+        style={[styles.centered, {backgroundColor: colors.surface}]}
+        testID="admin-subjects-loading">
+        <SchoolersLoader label="Loading subjects..." />
       </View>
-    </View>
-  ) : null;
+    );
+  }
+
+  if (subjectsQuery.isError) {
+    return (
+      <View
+        style={[
+          styles.centered,
+          {backgroundColor: colors.surface, padding: spacing.space4},
+        ]}>
+        <SchoolersErrorState
+          title="Could not load subjects"
+          message={apiErrorMessage(subjectsQuery.error)}
+          onRetry={() => void subjectsQuery.refetch()}
+          retryLabel="Retry subjects"
+          testID="admin-subjects-error"
+        />
+      </View>
+    );
+  }
+
+  const toggleBusy = activateSubject.isPending || deactivateSubject.isPending;
 
   return (
     <ScrollView
-      style={{flex: 1, backgroundColor: colors.surface}}
-      contentContainerStyle={{padding: 16, paddingBottom: 32}}
-      keyboardShouldPersistTaps="handled">
-      <View style={{marginBottom: 16}}>
-        <Text style={{fontWeight: '700', fontSize: typography.sizes.pageTitle, color: colors.text}}>
-          Subject Catalog
-        </Text>
-        <Text style={{color: colors.textMuted, fontSize: typography.sizes.sm, marginTop: 4}}>
-          Manage subjects, codes, and descriptions.
-        </Text>
+      style={[styles.screen, {backgroundColor: colors.surface}]}
+      contentContainerStyle={{
+        padding: spacing.space4,
+        paddingBottom: spacing.space8,
+      }}
+      keyboardShouldPersistTaps="handled"
+      testID="admin-subjects-screen">
+      {/* Header */}
+      <View style={styles.headerRow}>
+        <View style={styles.headerText}>
+          <Text
+            style={[
+              styles.pageTitle,
+              {color: colors.text, fontSize: typography.sizes.pageTitle},
+            ]}>
+            Subject Catalog
+          </Text>
+          <Text style={[styles.pageSubtitle, {color: colors.textMuted}]}>
+            Manage subjects, codes, and descriptions.
+          </Text>
+        </View>
+        <SchoolersButton
+          testID="admin-subjects-add"
+          label="Add Subject"
+          variant="primary"
+          size="compact"
+          leftIcon={<Plus size={15} color={colors.white} />}
+          onPress={openCreate}
+        />
       </View>
 
-      <View style={{flexDirection: 'row', gap: 8, marginBottom: 16}}>
-        <SchoolersCard style={{flexGrow: 1, flexBasis: '30%'}}>
-          <Text style={{fontWeight: '700', fontSize: 28, color: colors.text}}>Total Subjects</Text>
-          <Text style={{fontSize: 28, color: colors.text}}>{totalSubjects}</Text>
-        </SchoolersCard>
-        <SchoolersCard style={{flexGrow: 1, flexBasis: '30%'}}>
-          <Text style={{fontWeight: '700', fontSize: 28, color: colors.success}}>Active</Text>
-          <Text style={{fontSize: 28, color: colors.success}}>{activeSubjects}</Text>
-        </SchoolersCard>
-        <SchoolersCard style={{flexGrow: 1, flexBasis: '30%'}}>
-          <Text style={{fontWeight: '700', fontSize: 28, color: colors.warning}}>Inactive</Text>
-          <Text style={{fontSize: 28, color: colors.warning}}>{inactiveSubjects}</Text>
-        </SchoolersCard>
+      {/* Summary cards */}
+      <View style={[styles.summaryRow, {gap: spacing.space2}]}>
+        <View
+          testID="admin-subjects-kpi-total"
+          style={[
+            styles.kpiCard,
+            {
+              backgroundColor: colors.surfaceRaised,
+              borderColor: colors.borderSoft,
+              borderRadius: radii.md,
+              padding: spacing.space3,
+            },
+          ]}>
+          <Text style={[styles.kpiLabel, {color: colors.textMuted}]}>
+            Total Subjects
+          </Text>
+          <Text style={[styles.kpiValue, {color: colors.text}]}>
+            {totalSubjects}
+          </Text>
+        </View>
+        <View
+          testID="admin-subjects-kpi-active"
+          style={[
+            styles.kpiCard,
+            {
+              backgroundColor: colors.surfaceRaised,
+              borderColor: colors.borderSoft,
+              borderRadius: radii.md,
+              padding: spacing.space3,
+            },
+          ]}>
+          <Text style={[styles.kpiLabel, {color: colors.textMuted}]}>Active</Text>
+          <Text style={[styles.kpiValue, {color: colors.success}]}>
+            {activeSubjects}
+          </Text>
+        </View>
+        <View
+          testID="admin-subjects-kpi-inactive"
+          style={[
+            styles.kpiCard,
+            {
+              backgroundColor: colors.surfaceRaised,
+              borderColor: colors.borderSoft,
+              borderRadius: radii.md,
+              padding: spacing.space3,
+            },
+          ]}>
+          <Text style={[styles.kpiLabel, {color: colors.textMuted}]}>
+            Inactive
+          </Text>
+          <Text style={[styles.kpiValue, {color: colors.warning}]}>
+            {inactiveSubjects}
+          </Text>
+        </View>
+        <View
+          testID="admin-subjects-kpi-classes"
+          style={[
+            styles.kpiCard,
+            {
+              backgroundColor: colors.surfaceRaised,
+              borderColor: colors.borderSoft,
+              borderRadius: radii.md,
+              padding: spacing.space3,
+            },
+          ]}>
+          <Text style={[styles.kpiLabel, {color: colors.textMuted}]}>
+            Classes Assigned
+          </Text>
+          <Text style={[styles.kpiValue, {color: colors.primary}]}>
+            {classesAssignedTotal}
+          </Text>
+        </View>
       </View>
 
-      <SchoolersCard style={{marginBottom: 16}} title="Filters" subtitle="Search and refine subjects.">
+      {/* Filters */}
+      <SchoolersCard
+        testID="admin-subjects-filters"
+        style={styles.panel}
+        title="Filters"
+        subtitle={
+          hasActiveFilters
+            ? 'Filters applied'
+            : 'Search and refine subjects.'
+        }>
         <View style={{gap: spacing.space3}}>
           <SchoolersSearchBar
             testID="admin-subjects-search"
             value={search}
-            onChangeText={setSearch}
+            onChangeText={value => {
+              setSearch(value);
+              setPage(1);
+            }}
             placeholder="Search by name or code"
           />
-          <View style={{flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: spacing.space2}}>
-            <SchoolersDropdown
-              label="Status"
-              value={statusFilter}
-              options={[
-                {value: 'all', label: 'All Status'},
-                {value: 'active', label: 'Active'},
-                {value: 'inactive', label: 'Inactive'},
-              ]}
-              onChange={value => setStatusFilter(value as 'all' | 'active' | 'inactive')}
-              placeholder="All Status"
-              testID="admin-subjects-status-filter"
+          <View style={[styles.filtersRow, {gap: spacing.space2}]}>
+            <View style={styles.filterField}>
+              <SchoolersDropdown
+                label="Status"
+                value={statusFilter}
+                options={SUBJECT_STATUS_OPTIONS.map(option => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+                onChange={value => {
+                  setStatusFilter(value as StatusFilter);
+                  setPage(1);
+                }}
+                placeholder="All Status"
+                testID="admin-subjects-status-filter"
+              />
+            </View>
+            <View style={styles.filterField}>
+              <SchoolersDropdown
+                label="Sort By"
+                value={sortBy}
+                options={SUBJECT_SORT_OPTIONS.map(option => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+                onChange={value => {
+                  setSortBy(value as SortFilter);
+                  setPage(1);
+                }}
+                placeholder="Sort by"
+                testID="admin-subjects-sort-filter"
+              />
+            </View>
+          </View>
+          <View style={[styles.filtersRow, {gap: spacing.space2}]}>
+            <SchoolersButton
+              testID="admin-subjects-apply-filters"
+              label="Apply Filters"
+              variant="primary"
+              size="compact"
+              onPress={() => setPage(1)}
             />
-            <SchoolersDropdown
-              label="Sort By"
-              value={sortBy}
-              options={[
-                {value: 'A-Z', label: 'Subject (A – Z)'},
-                {value: 'Z-A', label: 'Subject (Z – A)'},
-              ]}
-              onChange={value => setSortBy(value as 'A-Z' | 'Z-A')}
-              placeholder="Sort by"
-              testID="admin-subjects-sort-filter"
-            />
+            {hasActiveFilters ? (
+              <SchoolersButton
+                testID="admin-subjects-clear-filters"
+                label="Clear Filters"
+                variant="subtle"
+                size="compact"
+                onPress={clearFilters}
+              />
+            ) : null}
           </View>
         </View>
       </SchoolersCard>
 
-      <SchoolersCard testID="admin-subjects-list" style={{marginBottom: 16}} title="Subject Directory" subtitle={filteredSubjects.length + ' subject' + (filteredSubjects.length !== 1 ? 's' : '') + ' found'}>
+      {/* Subject list */}
+      <SchoolersCard
+        testID="admin-subjects-list"
+        style={styles.panel}
+        title="Subject Directory"
+        subtitle={`${filteredSubjects.length} subject${
+          filteredSubjects.length === 1 ? '' : 's'
+        } found`}
+        headerRight={
+          <SchoolersBadge
+            label={String(filteredSubjects.length)}
+            tone="primary"
+            size="sm"
+          />
+        }>
+        {toggleError ? (
+          <FormBanner
+            testID="admin-subjects-toggle-error"
+            tone="error"
+            message={toggleError}
+          />
+        ) : null}
         {!filteredSubjects.length ? (
-          <SES
-            icon={<Eye size={26} color={colors.primary}/>}
+          <SchoolersEmptyState
+            testID="admin-subjects-empty"
+            icon={<BookOpen size={26} color={colors.primary} />}
             title="No subjects found."
-            description={emptyStateMsg}
-            actionLabel="+ Add Subject"
-            onAction={() => { openForm(false); }}
+            description={
+              subjects.length
+                ? 'No subjects match the current filters.'
+                : 'Add your first subject to get started.'
+            }
+            actionLabel="Add Subject"
+            onAction={openCreate}
           />
         ) : (
           <>
             <View style={{gap: spacing.space2}}>
-              {filteredSubjects.map(subj => (
-                <TouchableOpacity
-                  key={subj.subject_id}
-                  testID={`admin-subjects-card-${subj.subject_id}`}
-                  style={{borderWidth: 1, borderColor: colors.borderSoft, borderRadius: 10, padding: 12, backgroundColor: colors.white}}
-                  onPress={() => { openForm(true, subj.subject_id); }}>
-                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
-                    <View style={{width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryLight}}>
-                      <Text style={{fontSize: 12, fontWeight: '700', color: colors.primary}}>{subj.name.substring(0, 2)}</Text>
+              {pageItems.map(subject => (
+                <View
+                  key={subject.subject_id}
+                  testID={`admin-subjects-card-${subject.subject_id}`}
+                  style={[
+                    styles.subjectCard,
+                    {
+                      borderColor: colors.borderSoft,
+                      borderRadius: radii.md,
+                      padding: spacing.space3,
+                      backgroundColor: colors.card,
+                    },
+                  ]}>
+                  <View style={styles.subjectTop}>
+                    <View
+                      style={[
+                        styles.avatar,
+                        {backgroundColor: colors.primaryLight},
+                      ]}>
+                      <Text style={[styles.avatarText, {color: colors.primary}]}>
+                        {initials(subject.name)}
+                      </Text>
                     </View>
-                    <View style={{flex: 1}}>
-                      <Text style={{fontWeight: '600', color: colors.text, fontSize: 14}}>{subj.name}</Text>
-                      <Text style={{color: colors.textMuted, fontSize: 12}}>{subj.code || ''}{subj.description ? ': ' + subj.description : ''}</Text>
+                    <View style={styles.subjectInfo}>
+                      <Text
+                        style={[
+                          styles.subjectName,
+                          {color: colors.text},
+                        ]}>
+                        {subject.name}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.subjectMeta,
+                          {color: colors.textMuted},
+                        ]}>
+                        #{String(subject.subject_id).padStart(3, '0')}
+                        {subject.code ? ` · ${subject.code}` : ''}
+                        {' · '}
+                        {subject.classes_assigned || 0} class
+                        {(subject.classes_assigned || 0) === 1 ? '' : 'es'}
+                      </Text>
+                      {subject.description ? (
+                        <Text
+                          style={[
+                            styles.subjectDescription,
+                            {color: colors.textMuted},
+                          ]}>
+                          {subject.description}
+                        </Text>
+                      ) : null}
                     </View>
                     <SchoolersBadge
-                      label={subj.is_active ? 'Active' : 'Inactive'}
-                      tone={subj.is_active ? 'success' : 'warning'}
+                      label={subject.is_active ? 'Active' : 'Inactive'}
+                      tone={subject.is_active ? 'success' : 'warning'}
                       size="sm"
                     />
-                    <TouchableOpacity style={{padding: 4}} onPress={() => { openForm(true, subj.subject_id); }}>
-                      <Text style={{fontSize: 12, color: colors.primary}}>Edit</Text>
-                    </TouchableOpacity>
                   </View>
-                </TouchableOpacity>
+                  <View style={[styles.actionsRow, {gap: spacing.space2}]}>
+                    <SchoolersButton
+                      testID={`admin-subjects-edit-${subject.subject_id}`}
+                      label="Edit"
+                      variant="outline"
+                      size="compact"
+                      onPress={() => openEdit(subject.subject_id)}
+                      style={styles.actionButton}
+                    />
+                    <SchoolersButton
+                      testID={`admin-subjects-${
+                        subject.is_active ? 'deactivate' : 'activate'
+                      }-${subject.subject_id}`}
+                      label={subject.is_active ? 'Deactivate' : 'Activate'}
+                      variant={subject.is_active ? 'danger' : 'subtle'}
+                      size="compact"
+                      onPress={() =>
+                        setToggleTarget({
+                          id: subject.subject_id,
+                          toActive: !subject.is_active,
+                        })
+                      }
+                      style={styles.actionButton}
+                    />
+                  </View>
+                </View>
               ))}
             </View>
-            {filteredSubjects.length > 0 && (
-              <SchoolersPagination testID="admin-subjects-pagination" page={1} totalPages={1} onChange={() => {}} />
-            )}
+            <SchoolersPagination
+              testID="admin-subjects-pagination"
+              page={currentPage}
+              totalPages={totalPages}
+              onChange={setPage}
+              style={styles.pagination}
+            />
           </>
-        )}
-
-        {activatingId != null && (
-          <SchoolersConfirmationDialog
-            visible
-            title="Activate Subject"
-            message="Are you sure you want to activate this subject?"
-            confirmLabel="Activate"
-            cancelLabel="Cancel"
-            tone="primary"
-            loading={false}
-            onConfirm={handleActivate}
-            onCancel={() => setActivatingId(null)}
-            testID="admin-subjects-activate-confirm"
-          />
-        )}
-        {deactivatingId != null && (
-          <SchoolersConfirmationDialog
-            visible
-            title="Deactivate Subject"
-            message="Are you sure you want to deactivate this subject? This will remove it from active class assignments."
-            confirmLabel="Deactivate"
-            cancelLabel="Cancel"
-            tone="danger"
-            loading={false}
-            onConfirm={handleDeactivate}
-            onCancel={() => setDeactivatingId(null)}
-            testID="admin-subjects-deactivate-confirm"
-          />
         )}
       </SchoolersCard>
 
+      {/* Create / edit sheet */}
       <SchoolersBottomSheet
         visible={formOpen}
         onClose={closeForm}
-        title={editingId ? 'Edit Subject' : 'Add Subject'}
-        subtitle={editingId ? 'Update this subject\'s name, code, and description.' : 'Create a new subject and optionally add a code and description.'}
+        title={editingId != null ? 'Edit Subject' : 'Add Subject'}
+        subtitle={
+          editingId != null
+            ? "Update this subject's name, code, and description."
+            : 'Create a new subject and optionally add a code and description.'
+        }
         testID="admin-subjects-form-sheet"
-      >
-        {formBody}
-        {formOpen ? footerBtns : null}
+        footer={
+          <View style={[styles.sheetFooter, {gap: spacing.space2}]}>
+            <SchoolersButton
+              label="Cancel"
+              variant="outline"
+              onPress={closeForm}
+              disabled={createSubject.isPending || updateSubject.isPending}
+              style={styles.footerButton}
+            />
+            <SchoolersButton
+              testID="admin-subjects-form-save"
+              label={
+                createSubject.isPending || updateSubject.isPending
+                  ? 'Saving...'
+                  : editingId != null
+                    ? 'Save Changes'
+                    : 'Add Subject'
+              }
+              variant="primary"
+              onPress={() => void handleSave()}
+              loading={createSubject.isPending || updateSubject.isPending}
+              style={styles.footerButton}
+            />
+          </View>
+        }>
+        {formOpen ? (
+          <View style={{gap: spacing.space3}}>
+            {formError ? (
+              <FormBanner
+                testID="admin-subjects-form-error"
+                tone="error"
+                message={formError}
+              />
+            ) : null}
+            <SchoolersInput
+              testID="admin-subjects-name-input"
+              label="Subject name"
+              required
+              value={subjectName}
+              onChangeText={value => {
+                setSubjectName(value);
+                if (nameError) setNameError(null);
+              }}
+              placeholder="e.g. Mathematics"
+              error={nameError}
+            />
+            <SchoolersInput
+              testID="admin-subjects-code-input"
+              label="Subject code"
+              value={subjectCode}
+              onChangeText={setSubjectCode}
+              placeholder="e.g. MATH"
+              hint="Short subject identifier (max 20 chars)."
+              maxLength={20}
+            />
+            <SchoolersInput
+              testID="admin-subjects-description-input"
+              label="Description"
+              value={subjectDescription}
+              onChangeText={setSubjectDescription}
+              placeholder="Brief description about the subject..."
+              hint="Free-text subject summary (max 200 chars)."
+              maxLength={200}
+              multiline
+            />
+          </View>
+        ) : null}
       </SchoolersBottomSheet>
+
+      {/* Activate / deactivate confirmation */}
+      {toggleTarget ? (
+        <SchoolersConfirmationDialog
+          visible
+          testID={
+            toggleTarget.toActive
+              ? 'admin-subjects-activate-confirm'
+              : 'admin-subjects-deactivate-confirm'
+          }
+          title={toggleTarget.toActive ? 'Activate subject' : 'Deactivate subject'}
+          message={
+            toggleTarget.toActive
+              ? 'Activate this subject so it becomes available for classes again?'
+              : 'Deactivating this subject will hide it from class offerings. Marks and timetable history are preserved. Continue?'
+          }
+          confirmLabel={toggleTarget.toActive ? 'Activate' : 'Deactivate'}
+          cancelLabel="Cancel"
+          tone={toggleTarget.toActive ? 'primary' : 'danger'}
+          loading={toggleBusy}
+          onConfirm={() => void handleToggle()}
+          onCancel={() => setToggleTarget(null)}
+        />
+      ) : null}
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {flex: 1},
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 16,
+  },
+  headerText: {flex: 1},
+  pageTitle: {fontWeight: '700'},
+  pageSubtitle: {marginTop: 4, lineHeight: 19},
+  summaryRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 16,
+  },
+  kpiCard: {
+    borderWidth: 1,
+    flexGrow: 1,
+    flexBasis: 140,
+  },
+  kpiLabel: {fontSize: 12, fontWeight: '600'},
+  kpiValue: {fontWeight: '700', fontSize: 26, marginTop: 4},
+  panel: {marginBottom: 16},
+  filtersRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+  },
+  filterField: {minWidth: 140, flex: 1},
+  subjectCard: {borderWidth: 1},
+  subjectTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {fontSize: 12, fontWeight: '700'},
+  subjectInfo: {flex: 1, gap: 2},
+  subjectName: {fontWeight: '700', fontSize: 14},
+  subjectMeta: {fontSize: 12},
+  subjectDescription: {fontSize: 12, marginTop: 2},
+  actionsRow: {flexDirection: 'row', marginTop: 10},
+  actionButton: {flex: 1},
+  pagination: {marginTop: 8},
+  sheetFooter: {flexDirection: 'row', alignItems: 'center'},
+  footerButton: {flex: 1},
+});
 
 export default AdminSubjectsScreen;
