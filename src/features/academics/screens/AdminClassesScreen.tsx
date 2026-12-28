@@ -171,6 +171,7 @@ export function AdminClassesScreen(): React.JSX.Element {
 
   return (
     <ScrollView
+      testID="admin-classes-screen"
       style={[styles.scrollView, {backgroundColor: colors.surface}]}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
@@ -220,13 +221,16 @@ export function AdminClassesScreen(): React.JSX.Element {
 
       {classesQuery.isError ? (
         <SchoolersErrorState
+          testID="admin-classes-error"
           title="Could not load classes"
           message={apiErrorMessage(classesQuery.error)}
           onRetry={refresh}
           retryLabel="Retry classes"
         />
       ) : classesQuery.isLoading ? (
-        <SchoolersLoader label="Loading classes..." style={styles.spinner} />
+        <View testID="admin-classes-loading">
+          <SchoolersLoader label="Loading classes..." style={styles.spinner} />
+        </View>
       ) : (
         <>
           <View style={[styles.summaryGrid, {gap: spacing.space3}]}>
@@ -367,6 +371,7 @@ export function AdminClassesScreen(): React.JSX.Element {
             }>
             {!filteredClasses.length ? (
               <SchoolersEmptyState
+                testID="admin-classes-empty"
                 icon={<Plus size={26} color={colors.primary} />}
                 title="No classes found."
                 description={
