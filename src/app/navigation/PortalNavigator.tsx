@@ -8,6 +8,11 @@ import {
 } from '@/features/notifications';
 import {PortalHomeScreen} from '@/features/portal/PortalHomeScreen';
 import {ProfileScreen} from '@/features/profile';
+import {
+  AdminClassesScreen,
+  AdminHolidaysScreen,
+  AdminSubjectsScreen,
+} from '@/features/academics';
 import {ParentAttendanceScreen} from '@/features/attendance';
 import {AdminLeaveScreen, ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
@@ -113,6 +118,9 @@ function PortalStack({
             component={AdminTimetableScreen}
           />
           <Stack.Screen name="AdminLeave" component={AdminLeaveScreen} />
+          <Stack.Screen name="AdminClasses" component={AdminClassesScreen} />
+          <Stack.Screen name="AdminHolidays" component={AdminHolidaysScreen} />
+          <Stack.Screen name="AdminSubjects" component={AdminSubjectsScreen} />
         </>
       ) : null}
     </Stack.Navigator>
