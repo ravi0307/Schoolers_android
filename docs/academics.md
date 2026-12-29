@@ -12,7 +12,7 @@ the existing design system and shared components (`SchoolersCard`,
 |---|---|
 | `types.ts` | Contracts mirroring `schoolers_backend/services/academics_service` plus supporting reads (offerings, students page, teachers, academic years) |
 | `api.ts` | Endpoint wrappers for classes, subjects, holidays, conflicts and supporting reads |
-| `hooks.ts` | TanStack Query keys (`academicsKeys`) and hooks; mutations invalidate their own list key |
+| `hooks.ts` | TanStack Query keys (`academicsKeys`) and hooks; mutations invalidate their own list key plus consumer caches (timetable/attendance classes or subjects, class offerings, student pages) |
 | `utils.ts` | Pure helpers ported from the web holiday range utilities plus class/subject filtering and sorting (`filterClasses`, `filterSubjects`, option constants) |
 | `index.ts` | Stable public surface for screens, hooks, types and helpers |
 | `screens/AdminClassesScreen.tsx` | Classes list, filters, summaries, class drawer (details/students/subjects/teacher), create/edit/remove |
@@ -44,7 +44,8 @@ the existing design system and shared components (`SchoolersCard`,
 **Supporting reads:**
 - `GET /classes/{class_id}/subjects` — class offerings for the drawer Subjects
   tab (non-blocking background read, enabled only while a class is selected)
-- `GET /students?class_id=...&page=1&page_size=25` — drawer Students tab
+- `GET /students?class_id=...&page=<page>&page_size=25` — drawer Students tab
+  (selected page is sent to the API and included in the query key)
 - `GET /teachers` — class-teacher dropdown and staff-id → name resolution
 - `GET /academic-years` — active-year scoping for the holidays list and KPIs
   (non-blocking; falls back to showing all holidays with an inline warning)
@@ -61,25 +62,32 @@ the existing design system and shared components (`SchoolersCard`,
   Apply/Clear Filters. Filtering/sorting is client-side via `filterClasses`.
 - Class cards show name, initials avatar, class teacher (resolved from
   `class_teacher_staff_id` via the teachers list, `Not assigned` when missing),
-  student count and View / Edit / Remove actions. List paginates 25 per page.
+  student count and View / Edit / Remove actions. The list renders all
+  filtered classes (no class-list pagination).
 - **Class drawer** (`admin-classes-details-sheet`) opens on View with tabs
   Details, Students, Subjects and Teacher:
   - Details: class identity, teacher, student count.
-  - Students: paginated students from `usePaginatedStudents` with loading,
-    error + retry and empty states.
+  - Students: server-paginated students from `usePaginatedStudents(classId,
+    page)` with working Previous/Next pagination (the page resets when the
+    class changes) plus loading, error + retry and empty states.
   - Subjects: class offerings from `useClassOfferings` with loading, error +
     retry and empty states (non-blocking background read).
   - Teacher: resolved class teacher from the teachers list.
 - **Create/Edit sheet** (`SchoolersBottomSheet`): class-name input (required,
   trimmed) and optional class-teacher dropdown; empty teacher is sent as
-  `null`. API failures render in the inline `FormBanner`.
+  `null`. API failures render in the inline `FormBanner` for the current
+  operation, and mutation errors reset when a new form session starts.
+  Dismissal (backdrop, Close, Android Back, Cancel) is blocked while a save is
+  pending, and completion is bound to the initiating form session so an old
+  save cannot clear a replacement draft.
 - **Remove** opens `SchoolersConfirmationDialog` and calls `deleteClass`;
-  failures surface inline.
+  failures render inside the open dialog (`admin-classes-remove-error`) with
+  retry and cancel still available.
 - Loading, error + retry, empty and no-matching-filters states are handled.
 - Teacher read failures do not block the class list; teacher labels fall back
   to `Not assigned`.
 
-**Key testIDs:** `admin-classes-{screen,loading,error,empty,refresh,add,filters,search,teacher-filter,student-count-filter,sort-filter,apply-filters,clear-filters,list,summary-total,summary-students,summary-with-teacher,summary-without-teacher,form-sheet,form-save,form-error,name-input,teacher-dropdown,details-sheet,drawer-tab-<tab>,drawer-student-<id>,drawer-subjects-pagination,drawer-subject-<id>,remove-dialog,card-<id>,view-<id>,edit-<id>,remove-<id>}`.
+**Key testIDs:** `admin-classes-{screen,loading,error,empty,refresh,add,filters,search,teacher-filter,student-count-filter,sort-filter,apply-filters,clear-filters,list,summary-total,summary-students,summary-with-teacher,summary-without-teacher,form-sheet,form-save,form-error,name-input,teacher-dropdown,details-sheet,drawer-tab-<tab>,drawer-student-<id>,drawer-students-pagination,drawer-subject-<id>,remove-dialog,remove-error,card-<id>,view-<id>,edit-<id>,remove-<id>}`.
 
 ## Admin subjects (`AdminSubjectsScreen`)
 
@@ -131,12 +139,19 @@ the existing design system and shared components (`SchoolersCard`,
   (`YYYY-MM-DD`), optional end date, category dropdown (`HOLIDAY_CATEGORIES`)
   and description. On save, `GET /holidays/conflicts` is checked first
   (excluding the row being edited); overlapping holidays, academic events or
-  examination sessions open a confirmation dialog before writing. Payloads
-  trim text and omit empty optional values.
+  examination sessions open a confirmation dialog before writing. The checked
+  payload and editing ID are snapshotted with the conflict result so “Save
+  anyway” submits exactly what was checked. Closing/canceling the form or
+  starting a new session invalidates any pending lookup, and the write is
+  bound to the initiating session version (`getSessionVersion()`) so a
+  replacement account can never submit the old draft. Payloads trim text and
+  omit empty optional values; mutation errors reset for each new form session.
 - **Remove** opens `SchoolersConfirmationDialog` and calls `deleteHoliday`;
-  failures render inline below the list (`admin-holidays-delete-error`).
-- Loading, error + retry and empty states are handled. The academic-years read
-  is non-blocking; a failure only shows the fallback warning.
+  failures render inside the open dialog (`admin-holidays-delete-error`).
+- Loading, error + retry and empty states are handled. Only `listHolidays`
+  blocks the full-screen loader; the academic-years read is non-blocking
+  (shows all holidays with an inline loading/fallback notice until it resolves)
+  and a failure only shows the fallback warning.
 
 **Key testIDs:** `admin-holidays-{loading,error,screen,add,kpi-total,kpi-upcoming,kpi-days,next,calendar-prev,calendar-today,calendar-next,day-<iso>,list,empty,group-<anchorId>,edit-<anchorId>,remove-<anchorId>,delete-error,form-sheet,form-save,form-error,occasion-input,start-input,end-input,category-input,description-input,conflict-confirm,remove-confirm}`.
 
@@ -157,25 +172,33 @@ the existing design system and shared components (`SchoolersCard`,
 
 ## Tests
 
-- `tests/features/academicsUtils.test.ts` — 15 utility tests covering holiday
+- `tests/features/academicsUtils.test.ts` — 17 utility tests covering holiday
   date parsing, range length, category labels/tones/emoji, grouping
   (including gaps, occasion splits and fallback category), day count
-  formatting, status and countdown labels, year-scoped summaries, date map,
-  month grid, month shifts and class/subject filtering and sorting.
-- `tests/features/AdminClassesScreen.test.tsx` — 10 screen tests covering
+  formatting, same-year and cross-year span formatting, status and countdown
+  labels, year-scoped summaries with clipped days-off, date map, month grid,
+  month shifts and class/subject filtering and sorting.
+- `tests/features/AdminClassesScreen.test.tsx` — 15 screen tests covering
   loading, error + retry, empty state, summaries + cards + drawer tabs
   (details/students/subjects/teacher), search/clear filters, create with
-  trimmed name, required-name validation, API error banner, edit and remove
-  confirmation.
-- `tests/features/AdminSubjectsScreen.test.tsx` — 11 screen tests covering
+  trimmed name, consumer cache invalidation, required-name validation, API
+  error banner and error reset between form sessions, edit, remove
+  confirmation and in-dialog failure, save-dismissal guards for create/update,
+  and server-backed student pagination.
+- `tests/features/AdminSubjectsScreen.test.tsx` — 13 screen tests covering
   loading, error + retry, empty state, KPIs + edit form prefill, search and
-  clear filters, create with trimmed fields, API error banner, update,
-  deactivate confirmation, activate confirmation and 10-per-page pagination.
-- `tests/features/AdminHolidaysScreen.test.tsx` — 5 screen tests covering
-  calendar/list rendering, create/edit conflicts, conflict confirmation and
-  removal.
+  clear filters, create with trimmed fields and consumer cache invalidation,
+  API error banner, update, deactivate/activate confirmations, 10-per-page
+  pagination, toggle error reset after retry and save-dismissal guard.
+- `tests/features/AdminHolidaysScreen.test.tsx` — 11 screen tests covering
+  holiday loading/error/list rendering and non-blocking academic-year loading,
+  empty state, edit-form navigation, conflict snapshot confirmation, stale
+  lookup cancellation, session-change write suppression, in-dialog removal
+  failure and save error reset.
 - `tests/core/portalRegistry.test.ts` — updated for the admin Classes,
   Holidays and Subjects portal entries and stack screens.
+- `tests/design-system/components.test.tsx` — confirmation dialog inline error
+  slot coverage.
 
 ## Verification
 
@@ -187,5 +210,5 @@ npx jest --no-coverage --forceExit
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **31 suites / 399 tests**, `tsc --noEmit` clean, ESLint 0 errors /
+Full suite: **31 suites / 420 tests**, `tsc --noEmit` clean, ESLint 0 errors /
 0 warnings.

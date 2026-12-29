@@ -4,7 +4,7 @@
  * confirmations. Mirrors `schoolers_frontend/src/pages/admin/AdminSubjects.jsx`.
  */
 
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {BookOpen, Plus} from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
@@ -80,6 +80,10 @@ export function AdminSubjectsScreen(): React.JSX.Element {
   const [toggleTarget, setToggleTarget] = useState<ToggleTarget | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
 
+  const formSessionRef = useRef(0);
+  const savingRef = useRef(false);
+  const isSavingSubject = createSubject.isPending || updateSubject.isPending;
+
   const filteredSubjects = useMemo(
     () => filterSubjects(subjects, {search, status: statusFilter, sortBy}),
     [subjects, search, statusFilter, sortBy],
@@ -103,32 +107,9 @@ export function AdminSubjectsScreen(): React.JSX.Element {
   const hasActiveFilters =
     search.trim() !== '' || statusFilter !== 'all' || sortBy !== 'A-Z';
 
-  const openCreate = useCallback(() => {
-    setEditingId(null);
-    setSubjectName('');
-    setSubjectCode('');
-    setSubjectDescription('');
-    setNameError(null);
-    setFormError(null);
-    setFormOpen(true);
-  }, []);
-
-  const openEdit = useCallback(
-    (id: number) => {
-      const subject = subjects.find(s => s.subject_id === id);
-      if (!subject) return;
-      setEditingId(id);
-      setSubjectName(subject.name || '');
-      setSubjectCode(subject.code || '');
-      setSubjectDescription(subject.description || '');
-      setNameError(null);
-      setFormError(null);
-      setFormOpen(true);
-    },
-    [subjects],
-  );
-
-  const closeForm = useCallback(() => {
+  const resetSubjectForm = () => {
+    formSessionRef.current += 1;
+    savingRef.current = false;
     setFormOpen(false);
     setEditingId(null);
     setSubjectName('');
@@ -136,7 +117,43 @@ export function AdminSubjectsScreen(): React.JSX.Element {
     setSubjectDescription('');
     setNameError(null);
     setFormError(null);
-  }, []);
+    createSubject.reset();
+    updateSubject.reset();
+  };
+
+  const closeForm = () => {
+    // Backdrop, Close and Android Back all reach here, so guard them too.
+    if (savingRef.current || isSavingSubject) return;
+    resetSubjectForm();
+  };
+
+  const openCreate = () => {
+    createSubject.reset();
+    updateSubject.reset();
+    formSessionRef.current += 1;
+    setEditingId(null);
+    setSubjectName('');
+    setSubjectCode('');
+    setSubjectDescription('');
+    setNameError(null);
+    setFormError(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (id: number) => {
+    const subject = subjects.find(s => s.subject_id === id);
+    if (!subject) return;
+    createSubject.reset();
+    updateSubject.reset();
+    formSessionRef.current += 1;
+    setEditingId(id);
+    setSubjectName(subject.name || '');
+    setSubjectCode(subject.code || '');
+    setSubjectDescription(subject.description || '');
+    setNameError(null);
+    setFormError(null);
+    setFormOpen(true);
+  };
 
   const handleSave = async () => {
     const trimmedName = subjectName.trim();
@@ -149,20 +166,29 @@ export function AdminSubjectsScreen(): React.JSX.Element {
       code: subjectCode.trim() || undefined,
       description: subjectDescription.trim() || undefined,
     };
+    const session = formSessionRef.current;
+    savingRef.current = true;
     try {
       if (editingId != null) {
         await updateSubject.mutateAsync({id: editingId, payload});
       } else {
         await createSubject.mutateAsync(payload);
       }
-      closeForm();
+      if (formSessionRef.current !== session) return;
+      resetSubjectForm();
     } catch (err) {
+      if (formSessionRef.current !== session) return;
       setFormError(apiErrorMessage(err));
+    } finally {
+      if (formSessionRef.current === session) {
+        savingRef.current = false;
+      }
     }
   };
 
   const handleToggle = async () => {
     if (!toggleTarget) return;
+    setToggleError(null);
     try {
       if (toggleTarget.toActive) {
         await activateSubject.mutateAsync(toggleTarget.id);
@@ -547,13 +573,13 @@ export function AdminSubjectsScreen(): React.JSX.Element {
               label="Cancel"
               variant="outline"
               onPress={closeForm}
-              disabled={createSubject.isPending || updateSubject.isPending}
+              disabled={isSavingSubject}
               style={styles.footerButton}
             />
             <SchoolersButton
               testID="admin-subjects-form-save"
               label={
-                createSubject.isPending || updateSubject.isPending
+                isSavingSubject
                   ? 'Saving...'
                   : editingId != null
                     ? 'Save Changes'
@@ -561,7 +587,7 @@ export function AdminSubjectsScreen(): React.JSX.Element {
               }
               variant="primary"
               onPress={() => void handleSave()}
-              loading={createSubject.isPending || updateSubject.isPending}
+              loading={isSavingSubject}
               style={styles.footerButton}
             />
           </View>

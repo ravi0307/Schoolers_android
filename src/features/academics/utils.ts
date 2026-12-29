@@ -142,22 +142,25 @@ export function groupHolidayRows(rows: Holiday[] | null | undefined): HolidayGro
   return groups;
 }
 
-/** "8 Nov 2026" for one day, "8 - 11 Nov 2026" for a span within a month,
+/** "8 Nov 2026" for one day, "8 - 11 Nov 2026" for a span within a year,
  *  "30 Nov 2026 - 2 Jan 2027" when it crosses one. */
 export function formatHolidaySpan(startIso: string, endIso: string): string {
   const start = parseHolidayDate(startIso);
   const end = parseHolidayDate(endIso ?? startIso);
   if (!start || !end) return '';
-  const sameYear = start.getFullYear() === end.getFullYear();
   if (startIso === endIso || !endIso) {
     return formatCalendarDate(startIso);
+  }
+  const sameYear = start.getFullYear() === end.getFullYear();
+  if (!sameYear) {
+    return `${formatCalendarDate(startIso)} - ${formatCalendarDate(endIso)}`;
   }
   const left = start.toLocaleDateString('en-GB', {
     month: 'short',
     day: 'numeric',
   });
   const right = formatCalendarDate(endIso);
-  return `${left} - ${right}` + (sameYear ? '' : `, ${end.getFullYear()}`);
+  return `${left} - ${right}`;
 }
 
 /** "1 day" / "4 days", for the row summary and the delete confirmation. */
@@ -234,10 +237,16 @@ export function summarizeHolidays(
   const scoped = groupsOverlappingYear(groups, year);
   const upcoming = scoped.filter(group => group.end >= today);
   const next = [...upcoming].sort((a, b) => a.start.localeCompare(b.start))[0] || null;
+  const totalDaysOff = scoped.reduce((sum, group) => {
+    if (!year) return sum + group.days;
+    const start = group.start < year.start_date ? year.start_date : group.start;
+    const end = group.end > year.end_date ? year.end_date : group.end;
+    return sum + rangeLength(start, end);
+  }, 0);
   return {
     totalHolidays: scoped.length,
     upcomingHolidays: scoped.filter(group => group.start >= today).length,
-    totalDaysOff: scoped.reduce((sum, group) => sum + group.days, 0),
+    totalDaysOff,
     nextHoliday: next,
     daysUntilNext: next ? countdownLabel(next.start, today) : '',
   };

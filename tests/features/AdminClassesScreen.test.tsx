@@ -1,6 +1,7 @@
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -70,6 +71,16 @@ function makeOffering(overrides: Partial<ClassSubject> = {}): ClassSubject {
     is_required: true,
     ...overrides,
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return {promise, resolve, reject};
 }
 
 const clients: QueryClient[] = [];
@@ -236,7 +247,9 @@ describe('AdminClassesScreen', () => {
       .spyOn(api, 'createClass')
       .mockResolvedValue(makeClass({class_id: 9, name: 'Grade 8 - C'}));
 
-    const {findByTestId, getByTestId, queryByTestId} = await renderScreen();
+    const {queryClient, findByTestId, getByTestId, queryByTestId} =
+      await renderScreen();
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     await fireEvent.press(await findByTestId('admin-classes-add'));
 
     expect(await findByTestId('admin-classes-form-sheet')).toBeTruthy();
@@ -250,6 +263,14 @@ describe('AdminClassesScreen', () => {
       expect(createSpy).toHaveBeenCalledWith({
         name: 'Grade 8 - C',
         class_teacher_staff_id: null,
+      });
+    });
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['timetable', 'classes'],
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['attendance', 'classes'],
       });
     });
     await waitFor(() => {
@@ -332,5 +353,149 @@ describe('AdminClassesScreen', () => {
     await waitFor(() => {
       expect(deleteSpy).toHaveBeenCalledWith(1);
     });
+  });
+
+  it('shows class removal failures inside the open confirmation dialog', async () => {
+    jest.spyOn(api, 'listClasses').mockResolvedValue([makeClass()]);
+    jest
+      .spyOn(api, 'deleteClass')
+      .mockRejectedValue(new Error('Class has enrolments'));
+
+    const {findByTestId, getByTestId} = await renderScreen();
+    await findByTestId('admin-classes-card-1');
+
+    await fireEvent.press(getByTestId('admin-classes-remove-1'));
+    const dialog = await findByTestId('admin-classes-remove-dialog');
+    await fireEvent.press(within(dialog).getByText('Remove'));
+
+    await waitFor(() => {
+      expect(within(dialog).getByText('Class has enrolments')).toBeTruthy();
+    });
+    expect(getByTestId('admin-classes-remove-dialog')).toBeTruthy();
+    expect(within(dialog).getByText('Cancel')).toBeTruthy();
+  });
+
+  it('clears a failed create error when starting an edit session', async () => {
+    jest.spyOn(api, 'listClasses').mockResolvedValue([makeClass()]);
+    jest
+      .spyOn(api, 'createClass')
+      .mockRejectedValue(new Error('Class name must be unique'));
+
+    const {findByTestId, getByTestId, queryByTestId} = await renderScreen();
+    await findByTestId('admin-classes-card-1');
+
+    await fireEvent.press(getByTestId('admin-classes-add'));
+    await fireEvent.changeText(
+      getByTestId('admin-classes-name-input'),
+      'Grade 8 - C',
+    );
+    await fireEvent.press(getByTestId('admin-classes-form-save'));
+    const banner = await findByTestId('admin-classes-form-error');
+    expect(within(banner).getByText('Class name must be unique')).toBeTruthy();
+
+    const sheet = within(getByTestId('admin-classes-form-sheet'));
+    await fireEvent.press(sheet.getByText('Cancel'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-classes-form-sheet')).toBeNull();
+    });
+
+    await fireEvent.press(getByTestId('admin-classes-edit-1'));
+    await findByTestId('admin-classes-form-sheet');
+    expect(queryByTestId('admin-classes-form-error')).toBeNull();
+  });
+
+  it('blocks dismissing the form while a class create is pending', async () => {
+    jest.spyOn(api, 'listClasses').mockResolvedValue([]);
+    const pending = deferred<SchoolClass>();
+    jest.spyOn(api, 'createClass').mockReturnValue(pending.promise);
+
+    const {findByTestId, getByTestId, getByLabelText, queryByTestId} =
+      await renderScreen();
+    await fireEvent.press(await findByTestId('admin-classes-add'));
+    await fireEvent.changeText(
+      getByTestId('admin-classes-name-input'),
+      'Grade 8 - C',
+    );
+    await fireEvent.press(getByTestId('admin-classes-form-save'));
+    await waitFor(() => {
+      expect(api.createClass).toHaveBeenCalled();
+    });
+
+    await fireEvent.press(getByLabelText('Close'));
+    expect(getByTestId('admin-classes-form-sheet')).toBeTruthy();
+
+    await act(async () => {
+      pending.resolve(makeClass({class_id: 9, name: 'Grade 8 - C'}));
+    });
+    await waitFor(() => {
+      expect(queryByTestId('admin-classes-form-sheet')).toBeNull();
+    });
+  });
+
+  it('blocks dismissing the form while a class update is pending', async () => {
+    jest.spyOn(api, 'listClasses').mockResolvedValue([makeClass()]);
+    const pending = deferred<SchoolClass>();
+    jest.spyOn(api, 'updateClass').mockReturnValue(pending.promise);
+
+    const {findByTestId, getByTestId, getByLabelText} = await renderScreen();
+    await findByTestId('admin-classes-card-1');
+    await fireEvent.press(getByTestId('admin-classes-edit-1'));
+    await findByTestId('admin-classes-form-sheet');
+    await fireEvent.changeText(
+      getByTestId('admin-classes-name-input'),
+      'Grade 6 - Alpha',
+    );
+    await fireEvent.press(getByTestId('admin-classes-form-save'));
+    await waitFor(() => {
+      expect(api.updateClass).toHaveBeenCalled();
+    });
+
+    await fireEvent.press(getByLabelText('Close'));
+    expect(getByTestId('admin-classes-form-sheet')).toBeTruthy();
+
+    await act(async () => {
+      pending.resolve(makeClass({name: 'Grade 6 - Alpha'}));
+    });
+  });
+
+  it('connects student pagination to the students query', async () => {
+    jest.spyOn(api, 'listClasses').mockResolvedValue([makeClass()]);
+    jest.mocked(api.listStudents).mockImplementation(async params => {
+      const page = params.page ?? 1;
+      return page === 1
+        ? {
+            students: [makeStudent({student_id: 7})],
+            total: 26,
+            page: 1,
+            page_size: 25,
+          }
+        : {
+            students: [makeStudent({student_id: 8, name: 'Bina Rao'})],
+            total: 26,
+            page: 2,
+            page_size: 25,
+          };
+    });
+
+    const {findByTestId, getByTestId} = await renderScreen();
+    await findByTestId('admin-classes-card-1');
+    await fireEvent.press(getByTestId('admin-classes-view-1'));
+    await findByTestId('admin-classes-details-sheet');
+    await fireEvent.press(getByTestId('admin-classes-drawer-tab-students'));
+    await findByTestId('admin-classes-drawer-student-7');
+
+    const pagination = within(
+      getByTestId('admin-classes-drawer-students-pagination'),
+    );
+    await fireEvent.press(pagination.getByLabelText('Next page'));
+
+    await waitFor(() => {
+      expect(api.listStudents).toHaveBeenCalledWith({
+        class_id: 1,
+        page: 2,
+        page_size: 25,
+      });
+    });
+    expect(await findByTestId('admin-classes-drawer-student-8')).toBeTruthy();
   });
 });

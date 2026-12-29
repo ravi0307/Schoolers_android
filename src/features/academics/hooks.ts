@@ -1,4 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {attendanceKeys} from '@/features/attendance/hooks';
+import {timetableKeys} from '@/features/timetable/hooks';
 import * as api from './api';
 import type {
   ClassCreatePayload,
@@ -16,11 +18,33 @@ export const academicsKeys = {
   holidays: () => ['academics', 'holidays'] as const,
   holidayConflicts: () => ['academics', 'holidays', 'conflicts'] as const,
   academicYears: () => ['academics', 'academic-years'] as const,
+  classOfferingsAll: () => ['academics', 'class-offerings'] as const,
   classOfferings: (classId: number) =>
-    ['academics', 'classes', classId, 'subjects'] as const,
+    ['academics', 'class-offerings', classId] as const,
   students: () => ['academics', 'students'] as const,
+  studentPage: (classId: number | null, page: number) =>
+    ['academics', 'students', classId, page] as const,
   teachers: () => ['academics', 'teachers'] as const,
 };
+
+type AcademicsQueryClient = ReturnType<typeof useQueryClient>;
+
+/** Invalidate every cache that reads the classes list (timetable, attendance,
+ *  student pages, and the class offerings attached to a class). */
+function invalidateClassConsumers(queryClient: AcademicsQueryClient): void {
+  void queryClient.invalidateQueries({queryKey: academicsKeys.classes()});
+  void queryClient.invalidateQueries({queryKey: timetableKeys.classes()});
+  void queryClient.invalidateQueries({queryKey: attendanceKeys.classes()});
+  void queryClient.invalidateQueries({queryKey: academicsKeys.students()});
+}
+
+/** Invalidate every cache that reads the subject catalog, including the
+ *  class-subject offerings that embed subject names. */
+function invalidateSubjectConsumers(queryClient: AcademicsQueryClient): void {
+  void queryClient.invalidateQueries({queryKey: academicsKeys.subjects()});
+  void queryClient.invalidateQueries({queryKey: timetableKeys.subjects()});
+  void queryClient.invalidateQueries({queryKey: academicsKeys.classOfferingsAll()});
+}
 
 export function useClasses() {
   return useQuery({
@@ -34,7 +58,7 @@ export function useCreateClass() {
   return useMutation({
     mutationFn: (payload: ClassCreatePayload) => api.createClass(payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.classes()});
+      invalidateClassConsumers(queryClient);
     },
   });
 }
@@ -45,7 +69,7 @@ export function useUpdateClass() {
     mutationFn: ({id, payload}: {id: number; payload: ClassUpdatePayload}) =>
       api.updateClass(id, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.classes()});
+      invalidateClassConsumers(queryClient);
     },
   });
 }
@@ -55,7 +79,7 @@ export function useDeleteClass() {
   return useMutation({
     mutationFn: (id: number) => api.deleteClass(id),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.classes()});
+      invalidateClassConsumers(queryClient);
     },
   });
 }
@@ -72,7 +96,7 @@ export function useCreateSubject() {
   return useMutation({
     mutationFn: (payload: SubjectCreatePayload) => api.createSubject(payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.subjects()});
+      invalidateSubjectConsumers(queryClient);
     },
   });
 }
@@ -83,7 +107,7 @@ export function useUpdateSubject() {
     mutationFn: ({id, payload}: {id: number; payload: SubjectUpdatePayload}) =>
       api.updateSubject(id, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.subjects()});
+      invalidateSubjectConsumers(queryClient);
     },
   });
 }
@@ -93,7 +117,7 @@ export function useActivateSubject() {
   return useMutation({
     mutationFn: (id: number) => api.activateSubject(id),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.subjects()});
+      invalidateSubjectConsumers(queryClient);
     },
   });
 }
@@ -103,7 +127,7 @@ export function useDeactivateSubject() {
   return useMutation({
     mutationFn: (id: number) => api.deactivateSubject(id),
     onSuccess: () => {
-      void queryClient.invalidateQueries({queryKey: academicsKeys.subjects()});
+      invalidateSubjectConsumers(queryClient);
     },
   });
 }
@@ -175,11 +199,16 @@ export function useClassOfferings(classId: number | null) {
   });
 }
 
-export function usePaginatedStudents(classId: number | null) {
+export function usePaginatedStudents(classId: number | null, page: number = 1) {
+  const safePage = Math.max(1, page);
   return useQuery({
-    queryKey: ['academics', 'students', classId],
+    queryKey: academicsKeys.studentPage(classId, safePage),
     queryFn: () =>
-      api.listStudents({class_id: classId ?? undefined, page: 1, page_size: 25}),
+      api.listStudents({
+        class_id: classId ?? undefined,
+        page: safePage,
+        page_size: 25,
+      }),
     enabled: Boolean(classId),
     retry: 1,
   });

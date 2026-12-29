@@ -3,7 +3,7 @@
  * conflict checking. Mirrors `schoolers_frontend/src/pages/admin/AdminHolidays.jsx`.
  */
 
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useMemo, useRef, useState} from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import {ChevronLeft, ChevronRight, Clock, Plus} from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
+import {getSessionVersion} from '@/core/auth/session';
 import {
   SchoolersBadge,
   SchoolersBottomSheet,
@@ -61,6 +62,30 @@ const CATEGORY_OPTIONS = HOLIDAY_CATEGORIES.map(category => ({
 
 const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+interface HolidayFormPayload {
+  occasion: string;
+  holiday_date: string;
+  end_date: string;
+  category: string;
+  description?: string;
+}
+
+interface PendingConflict {
+  result: HolidayConflicts;
+  payload: HolidayFormPayload;
+  editingId: number | null;
+  sessionId: number;
+  sessionVersion: number;
+}
+
+function conflictCount(result: HolidayConflicts): number {
+  return (
+    (result.holidays?.length ?? 0) +
+    (result.academic_events?.length ?? 0) +
+    (result.examination_sessions?.length ?? 0)
+  );
+}
+
 export function AdminHolidaysScreen(): React.JSX.Element {
   const {colors, radii, spacing, typography} = useTheme();
 
@@ -76,7 +101,9 @@ export function AdminHolidaysScreen(): React.JSX.Element {
   const [description, setDescription] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [removeAnchorId, setRemoveAnchorId] = useState<number | null>(null);
-  const [pendingConflicts, setPendingConflicts] = useState<HolidayConflicts | null>(null);
+  const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
+  const formSessionRef = useRef(0);
+  const savingRef = useRef(false);
 
   const holidaysQuery = useHolidays();
   const yearsQuery = useAcademicYears();
@@ -113,7 +140,9 @@ export function AdminHolidaysScreen(): React.JSX.Element {
     [grid, dateMap],
   );
 
-  const closeForm = useCallback(() => {
+  const resetHolidayForm = () => {
+    formSessionRef.current += 1;
+    savingRef.current = false;
     setFormOpen(false);
     setEditingId(null);
     setOccasion('');
@@ -122,102 +151,132 @@ export function AdminHolidaysScreen(): React.JSX.Element {
     setCategory('other');
     setDescription('');
     setFormError(null);
-  }, []);
+    setPendingConflict(null);
+    createHoliday.reset();
+    updateHoliday.reset();
+    conflictsMutation.reset();
+  };
 
-  const openCreate = useCallback(() => {
+  const closeForm = () => {
+    // Backdrop, Close and Android Back all reach here. Cancel stays available
+    // during the read-only conflict lookup so a pending attempt is invalidated.
+    if (savingRef.current || createHoliday.isPending || updateHoliday.isPending) {
+      return;
+    }
+    resetHolidayForm();
+  };
+
+  const beginHolidayForm = () => {
+    formSessionRef.current += 1;
+    savingRef.current = false;
+    setPendingConflict(null);
+    setFormError(null);
+    createHoliday.reset();
+    updateHoliday.reset();
+    conflictsMutation.reset();
+  };
+
+  const openCreate = () => {
+    beginHolidayForm();
     setEditingId(null);
     setOccasion('');
     setHolidayDate('');
     setEndDate('');
     setCategory('other');
     setDescription('');
-    setFormError(null);
     setFormOpen(true);
-  }, []);
+  };
 
-  const openEdit = useCallback((group: HolidayGroup) => {
+  const openEdit = (group: HolidayGroup) => {
+    beginHolidayForm();
     setEditingId(group.anchor_id);
     setOccasion(group.occasion);
     setHolidayDate(group.start);
     setEndDate(group.end);
     setCategory(group.category || 'other');
     setDescription(group.description || '');
-    setFormError(null);
     setFormOpen(true);
-  }, []);
+  };
 
-  const submitAfterConflictCheck = useCallback(async () => {
+  const isAttemptCurrent = (sessionId: number, sessionVersion: number) =>
+    formSessionRef.current === sessionId &&
+    getSessionVersion() === sessionVersion;
+
+  const submitHoliday = async (
+    payload: HolidayFormPayload,
+    targetEditingId: number | null,
+    sessionId: number,
+    sessionVersion: number,
+  ) => {
+    // Bind the write to the account/session and form that initiated the check.
+    if (!isAttemptCurrent(sessionId, sessionVersion)) return;
+    savingRef.current = true;
+    try {
+      if (targetEditingId != null) {
+        await updateHoliday.mutateAsync({id: targetEditingId, payload});
+      } else {
+        await createHoliday.mutateAsync(payload);
+      }
+      if (!isAttemptCurrent(sessionId, sessionVersion)) return;
+      resetHolidayForm();
+    } catch (err) {
+      if (!isAttemptCurrent(sessionId, sessionVersion)) return;
+      setFormError(apiErrorMessage(err));
+    } finally {
+      if (formSessionRef.current === sessionId) {
+        savingRef.current = false;
+      }
+    }
+  };
+
+  const handleSave = async () => {
     const trimmedOccasion = occasion.trim();
     if (!trimmedOccasion || !holidayDate) return;
-    const payload = {
+    const payload: HolidayFormPayload = {
       occasion: trimmedOccasion,
       holiday_date: holidayDate,
       end_date: endDate || holidayDate,
       category,
       description: description.trim() || undefined,
     };
-    try {
-      if (editingId != null) {
-        await updateHoliday.mutateAsync({id: editingId, payload});
-      } else {
-        await createHoliday.mutateAsync(payload);
-      }
-      closeForm();
-    } catch (err) {
-      setFormError(apiErrorMessage(err));
-    }
-  }, [
-    occasion,
-    holidayDate,
-    endDate,
-    category,
-    description,
-    editingId,
-    updateHoliday,
-    createHoliday,
-    closeForm,
-  ]);
-
-  const handleSave = useCallback(async () => {
-    const trimmedOccasion = occasion.trim();
-    if (!trimmedOccasion || !holidayDate) return;
+    const targetEditingId = editingId;
+    const sessionId = formSessionRef.current;
+    const sessionVersion = getSessionVersion();
     setFormError(null);
     try {
       const result = await conflictsMutation.mutateAsync({
-        start_date: holidayDate,
-        end_date: endDate || holidayDate,
-        exclude_holiday_id: editingId ?? undefined,
+        start_date: payload.holiday_date,
+        end_date: payload.end_date,
+        exclude_holiday_id: targetEditingId ?? undefined,
       });
-      const hasConflicts =
-        (result.holidays?.length ?? 0) > 0 ||
-        (result.academic_events?.length ?? 0) > 0 ||
-        (result.examination_sessions?.length ?? 0) > 0;
-      if (hasConflicts) {
-        setPendingConflicts(result);
+      if (!isAttemptCurrent(sessionId, sessionVersion)) return;
+      if (conflictCount(result) > 0) {
+        setPendingConflict({
+          result,
+          payload,
+          editingId: targetEditingId,
+          sessionId,
+          sessionVersion,
+        });
         return;
       }
-      await submitAfterConflictCheck();
+      await submitHoliday(payload, targetEditingId, sessionId, sessionVersion);
     } catch (err) {
+      if (!isAttemptCurrent(sessionId, sessionVersion)) return;
       setFormError(apiErrorMessage(err));
     }
-  }, [
-    occasion,
-    holidayDate,
-    endDate,
-    editingId,
-    conflictsMutation,
-    submitAfterConflictCheck,
-  ]);
+  };
 
-  const handleRemove = useCallback(async () => {
+  const handleRemove = async () => {
     if (removeAnchorId == null) return;
     try {
       await deleteHoliday.mutateAsync(removeAnchorId);
       setRemoveAnchorId(null);
+      deleteHoliday.reset();
     } catch {
-      // surfaced inline below the list
+      // shown inside the open confirmation dialog
     }
-  }, [removeAnchorId, deleteHoliday]);
+  };
 
   const removeGroup = useMemo(
     () =>
@@ -227,7 +286,7 @@ export function AdminHolidaysScreen(): React.JSX.Element {
     [removeAnchorId, groups],
   );
 
-  if (holidaysQuery.isLoading || yearsQuery.isLoading) {
+  if (holidaysQuery.isLoading) {
     return (
       <View
         style={[styles.centered, {backgroundColor: colors.surface}]}
@@ -442,7 +501,13 @@ export function AdminHolidaysScreen(): React.JSX.Element {
             : `${scopedGroups.length} holidays in the active year`
         }
         testID="admin-holidays-list">
-        {yearsQuery.isError ? (
+        {yearsQuery.isLoading ? (
+          <Text
+            testID="admin-holidays-years-loading"
+            style={[styles.yearWarning, {color: colors.textMuted}]}>
+            Loading academic years; showing all holidays.
+          </Text>
+        ) : yearsQuery.isError ? (
           <Text style={[styles.yearWarning, {color: colors.warning}]}>
             Academic years could not be loaded; showing all holidays.
           </Text>
@@ -513,7 +578,10 @@ export function AdminHolidaysScreen(): React.JSX.Element {
                       label="Remove"
                       variant="outline"
                       size="compact"
-                      onPress={() => setRemoveAnchorId(group.anchor_id)}
+                      onPress={() => {
+                        deleteHoliday.reset();
+                        setRemoveAnchorId(group.anchor_id);
+                      }}
                     />
                   </View>
                 </View>
@@ -521,11 +589,6 @@ export function AdminHolidaysScreen(): React.JSX.Element {
             })}
           </View>
         )}
-        {deleteHoliday.isError ? (
-          <Text style={[styles.inlineError, {color: colors.danger}]} testID="admin-holidays-delete-error">
-            {apiErrorMessage(deleteHoliday.error)}
-          </Text>
-        ) : null}
       </SchoolersCard>
 
       {/* Form sheet */}
@@ -539,18 +602,13 @@ export function AdminHolidaysScreen(): React.JSX.Element {
             : 'New holiday dates are checked against existing entries.'
         }
         testID="admin-holidays-form-sheet">
-        {(createHoliday.isError || updateHoliday.isError || conflictsMutation.isError) && (
+        {formError ? (
           <FormBanner
             testID="admin-holidays-form-error"
             tone="error"
-            message={
-              formError ??
-              apiErrorMessage(
-                createHoliday.error ?? updateHoliday.error ?? conflictsMutation.error,
-              )
-            }
+            message={formError}
           />
-        )}
+        ) : null}
         <View style={{gap: spacing.space3}}>
           <SchoolersInput
             testID="admin-holidays-occasion-input"
@@ -603,7 +661,7 @@ export function AdminHolidaysScreen(): React.JSX.Element {
               testID="admin-holidays-form-save"
               label={editingId != null ? 'Save Changes' : 'Add Holiday'}
               variant="primary"
-              onPress={handleSave}
+              onPress={() => void handleSave()}
               loading={
                 createHoliday.isPending ||
                 updateHoliday.isPending ||
@@ -616,19 +674,12 @@ export function AdminHolidaysScreen(): React.JSX.Element {
 
       {/* Conflict confirmation */}
       <SchoolersConfirmationDialog
-        visible={pendingConflicts != null}
+        visible={pendingConflict != null}
         title="Date conflicts found"
         message={
-          pendingConflicts
-            ? `This period overlaps ${
-                (pendingConflicts.holidays?.length ?? 0) +
-                (pendingConflicts.academic_events?.length ?? 0) +
-                (pendingConflicts.examination_sessions?.length ?? 0)
-              } existing entr${((pendingConflicts.holidays?.length ?? 0) +
-                (pendingConflicts.academic_events?.length ?? 0) +
-                (pendingConflicts.examination_sessions?.length ?? 0)) === 1
-                ? 'y'
-                : 'ies'
+          pendingConflict
+            ? `This period overlaps ${conflictCount(pendingConflict.result)} existing entr${
+                conflictCount(pendingConflict.result) === 1 ? 'y' : 'ies'
               }. Save anyway?`
             : ''
         }
@@ -637,10 +688,17 @@ export function AdminHolidaysScreen(): React.JSX.Element {
         tone="danger"
         loading={createHoliday.isPending || updateHoliday.isPending}
         onConfirm={() => {
-          setPendingConflicts(null);
-          void submitAfterConflictCheck();
+          const pending = pendingConflict;
+          setPendingConflict(null);
+          if (!pending) return;
+          void submitHoliday(
+            pending.payload,
+            pending.editingId,
+            pending.sessionId,
+            pending.sessionVersion,
+          );
         }}
-        onCancel={() => setPendingConflicts(null)}
+        onCancel={() => setPendingConflict(null)}
         testID="admin-holidays-conflict-confirm"
       />
 
@@ -657,8 +715,15 @@ export function AdminHolidaysScreen(): React.JSX.Element {
         cancelLabel="Cancel"
         tone="danger"
         loading={deleteHoliday.isPending}
-        onConfirm={handleRemove}
-        onCancel={() => setRemoveAnchorId(null)}
+        error={
+          deleteHoliday.isError ? apiErrorMessage(deleteHoliday.error) : null
+        }
+        errorTestID="admin-holidays-delete-error"
+        onConfirm={() => void handleRemove()}
+        onCancel={() => {
+          setRemoveAnchorId(null);
+          deleteHoliday.reset();
+        }}
         testID="admin-holidays-remove-confirm"
       />
     </ScrollView>

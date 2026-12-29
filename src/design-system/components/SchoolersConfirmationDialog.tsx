@@ -12,6 +12,9 @@ export interface SchoolersConfirmationDialogProps {
   cancelLabel?: string;
   tone?: 'primary' | 'danger';
   loading?: boolean;
+  /** Optional inline error shown inside the dialog (e.g. failed confirmation). */
+  error?: string | null;
+  errorTestID?: string;
   onConfirm: () => void;
   onCancel: () => void;
   testID?: string;
@@ -26,6 +29,8 @@ export function SchoolersConfirmationDialog({
   cancelLabel = 'Cancel',
   tone = 'primary',
   loading = false,
+  error,
+  errorTestID,
   onConfirm,
   onCancel,
   testID,
@@ -81,6 +86,20 @@ export function SchoolersConfirmationDialog({
                 textAlign: tone === 'danger' ? 'center' : 'left',
               }}>
               {message}
+            </Text>
+          ) : null}
+          {error ? (
+            <Text
+              testID={errorTestID}
+              accessibilityRole="alert"
+              style={{
+                color: colors.danger,
+                fontSize: typography.sizes.sm,
+                lineHeight: typography.sizes.sm * typography.lineHeights.body,
+                marginTop: spacing.space2,
+                textAlign: tone === 'danger' ? 'center' : 'left',
+              }}>
+              {error}
             </Text>
           ) : null}
           <View style={styles.actions}>

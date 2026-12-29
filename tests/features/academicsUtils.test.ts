@@ -4,6 +4,7 @@ import {
   filterClasses,
   filterSubjects,
   formatHolidayLength,
+  formatHolidaySpan,
   groupHolidayRows,
   holidayCategoryEmoji,
   holidayCategoryLabel,
@@ -112,6 +113,16 @@ describe('academics holiday utils', () => {
     expect(formatHolidayLength(4)).toBe('4 days');
   });
 
+  it('formats holiday spans with both years when crossing a year boundary', () => {
+    expect(formatHolidaySpan('2026-12-31', '2027-01-02')).toBe(
+      '31 Dec 2026 - 2 Jan 2027',
+    );
+    expect(formatHolidaySpan('2026-11-08', '2026-11-08')).toBe('8 Nov 2026');
+    expect(formatHolidaySpan('2026-11-08', '2026-11-11')).toBe(
+      '8 Nov - 11 Nov 2026',
+    );
+  });
+
   it('classifies holiday status and countdown labels', () => {
     expect(holidayStatus('2026-12-20', '2026-12-22', '2026-12-24')).toBe('past');
     expect(holidayStatus('2026-12-23', '2026-12-26', '2026-12-24')).toBe(
@@ -149,6 +160,24 @@ describe('academics holiday utils', () => {
     expect(summary.totalDaysOff).toBe(3);
     expect(summary.nextHoliday?.occasion).toBe('Winter Break');
     expect(summary.daysUntilNext).toBe('Today');
+  });
+
+  it('clips totalDaysOff to the academic-year boundaries', () => {
+    const groups = groupHolidayRows([
+      makeHoliday({holiday_id: 1, occasion: 'Spring Break', holiday_date: '2026-03-30'}),
+      makeHoliday({holiday_id: 2, occasion: 'Spring Break', holiday_date: '2026-03-31'}),
+      makeHoliday({holiday_id: 3, occasion: 'Spring Break', holiday_date: '2026-04-01'}),
+      makeHoliday({holiday_id: 4, occasion: 'Spring Break', holiday_date: '2026-04-02'}),
+    ]);
+
+    const scoped = summarizeHolidays(groups, '2026-03-01', {
+      start_date: '2026-04-01',
+      end_date: '2027-03-31',
+    });
+    expect(scoped.totalDaysOff).toBe(2);
+
+    const unscoped = summarizeHolidays(groups, '2026-03-01', null);
+    expect(unscoped.totalDaysOff).toBe(4);
   });
 
   it('maps every date in a group to that group', () => {

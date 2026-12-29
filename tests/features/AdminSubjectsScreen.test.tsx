@@ -1,6 +1,7 @@
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -22,6 +23,14 @@ function makeSubject(overrides: Partial<Subject> = {}): Subject {
     classes_assigned: 2,
     ...overrides,
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(res => {
+    resolve = res;
+  });
+  return {promise, resolve};
 }
 
 const clients: QueryClient[] = [];
@@ -150,7 +159,9 @@ describe('AdminSubjectsScreen', () => {
       .spyOn(api, 'createSubject')
       .mockResolvedValue(makeSubject({subject_id: 9}));
 
-    const {findByTestId, getByTestId, queryByTestId} = await renderScreen();
+    const {queryClient, findByTestId, getByTestId, queryByTestId} =
+      await renderScreen();
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
     await fireEvent.press(await findByTestId('admin-subjects-add'));
 
     expect(await findByTestId('admin-subjects-form-sheet')).toBeTruthy();
@@ -177,6 +188,14 @@ describe('AdminSubjectsScreen', () => {
         name: 'Physics',
         code: 'PHY',
         description: 'Motion and energy',
+      });
+    });
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['timetable', 'subjects'],
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['academics', 'class-offerings'],
       });
     });
     await waitFor(() => {
@@ -295,5 +314,64 @@ describe('AdminSubjectsScreen', () => {
     });
     expect(getByTestId('admin-subjects-card-12')).toBeTruthy();
     expect(queryByTestId('admin-subjects-card-1')).toBeNull();
+  });
+
+  it('clears the previous toggle error after a successful retry', async () => {
+    jest
+      .spyOn(api, 'listSubjects')
+      .mockResolvedValue([makeSubject({is_active: true})]);
+    const deactivateSpy = jest
+      .spyOn(api, 'deactivateSubject')
+      .mockRejectedValueOnce(new Error('Could not update subject'))
+      .mockResolvedValueOnce(makeSubject({is_active: false}));
+
+    const {findByTestId, getByTestId, queryByTestId} = await renderScreen();
+    await findByTestId('admin-subjects-card-1');
+
+    await fireEvent.press(getByTestId('admin-subjects-deactivate-1'));
+    let dialog = await findByTestId('admin-subjects-deactivate-confirm');
+    await fireEvent.press(within(dialog).getByText('Deactivate'));
+    const banner = await findByTestId('admin-subjects-toggle-error');
+    expect(
+      within(banner).getByText('Could not update subject'),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByTestId('admin-subjects-deactivate-1'));
+    dialog = await findByTestId('admin-subjects-deactivate-confirm');
+    await fireEvent.press(within(dialog).getByText('Deactivate'));
+    await waitFor(() => {
+      expect(deactivateSpy).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(queryByTestId('admin-subjects-toggle-error')).toBeNull();
+    });
+  });
+
+  it('blocks dismissing the form while a subject save is pending', async () => {
+    jest.spyOn(api, 'listSubjects').mockResolvedValue([]);
+    const pending = deferred<Subject>();
+    jest.spyOn(api, 'createSubject').mockReturnValue(pending.promise);
+
+    const {findByTestId, getByTestId, getByLabelText, queryByTestId} =
+      await renderScreen();
+    await fireEvent.press(await findByTestId('admin-subjects-add'));
+    await fireEvent.changeText(
+      getByTestId('admin-subjects-name-input'),
+      'Physics',
+    );
+    await fireEvent.press(getByTestId('admin-subjects-form-save'));
+    await waitFor(() => {
+      expect(api.createSubject).toHaveBeenCalled();
+    });
+
+    await fireEvent.press(getByLabelText('Close'));
+    expect(getByTestId('admin-subjects-form-sheet')).toBeTruthy();
+
+    await act(async () => {
+      pending.resolve(makeSubject({subject_id: 9, name: 'Physics'}));
+    });
+    await waitFor(() => {
+      expect(queryByTestId('admin-subjects-form-sheet')).toBeNull();
+    });
   });
 });

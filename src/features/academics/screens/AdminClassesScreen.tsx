@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -73,6 +73,12 @@ export function AdminClassesScreen(): React.JSX.Element {
   const [drawerTab, setDrawerTab] = useState<'overview' | 'students' | 'subjects' | 'teacher'>('overview');
   const [drawerClassId, setDrawerClassId] = useState<number | null>(null);
 
+  const formSessionRef = useRef(0);
+  const savingRef = useRef(false);
+  const isSavingClass = createClass.isPending || updateClass.isPending;
+  const activeClassError = editingId != null ? updateClass.error : createClass.error;
+  const hasActiveClassError = editingId != null ? updateClass.isError : createClass.isError;
+
   const filteredClasses = useMemo(
     () =>
       filterClasses(classes as any, teachers as any, {
@@ -103,20 +109,64 @@ export function AdminClassesScreen(): React.JSX.Element {
     setDrawerTab('overview');
   }, []);
 
+  const resetClassForm = () => {
+    formSessionRef.current += 1;
+    savingRef.current = false;
+    setFormOpen(false);
+    setEditingId(null);
+    setClassName('');
+    setClassTeacherStaffId(null);
+    createClass.reset();
+    updateClass.reset();
+  };
+
+  const closeClassForm = () => {
+    // Backdrop, Close and Android Back all reach here, so guard them too.
+    if (savingRef.current || isSavingClass) return;
+    resetClassForm();
+  };
+
+  const startCreateClass = () => {
+    createClass.reset();
+    updateClass.reset();
+    formSessionRef.current += 1;
+    setEditingId(null);
+    setClassName('');
+    setClassTeacherStaffId(null);
+    setFormOpen(true);
+  };
+
+  const startEditClass = (cls: SchoolClass) => {
+    createClass.reset();
+    updateClass.reset();
+    formSessionRef.current += 1;
+    setEditingId(cls.class_id);
+    setClassName(cls.name || '');
+    setClassTeacherStaffId(
+      cls.class_teacher_staff_id ? String(cls.class_teacher_staff_id) : null,
+    );
+    setFormOpen(true);
+  };
+
   const handleCreate = async () => {
     const trimmed = className.trim();
     if (!trimmed) return;
+    const session = formSessionRef.current;
+    savingRef.current = true;
     try {
       await createClass.mutateAsync({
         name: trimmed,
         class_teacher_staff_id:
           classTeacherStaffId ? Number(classTeacherStaffId) : null,
       });
-      setFormOpen(false);
-      setClassName('');
-      setClassTeacherStaffId(null);
+      if (formSessionRef.current !== session) return;
+      resetClassForm();
     } catch {
-      // handled inline by mutation error state below
+      // shown inline from the active mutation error state
+    } finally {
+      if (formSessionRef.current === session) {
+        savingRef.current = false;
+      }
     }
   };
 
@@ -124,6 +174,8 @@ export function AdminClassesScreen(): React.JSX.Element {
     if (!editingId) return;
     const trimmed = className.trim();
     if (!trimmed) return;
+    const session = formSessionRef.current;
+    savingRef.current = true;
     try {
       await updateClass.mutateAsync({
         id: editingId,
@@ -133,12 +185,14 @@ export function AdminClassesScreen(): React.JSX.Element {
             classTeacherStaffId ? Number(classTeacherStaffId) : null,
         },
       });
-      setFormOpen(false);
-      setEditingId(null);
-      setClassName('');
-      setClassTeacherStaffId(null);
+      if (formSessionRef.current !== session) return;
+      resetClassForm();
     } catch {
-      // inline
+      // shown inline from the active mutation error state
+    } finally {
+      if (formSessionRef.current === session) {
+        savingRef.current = false;
+      }
     }
   };
 
@@ -148,8 +202,9 @@ export function AdminClassesScreen(): React.JSX.Element {
       await deleteClassMutation.mutateAsync(removeId);
       setRemoveOpen(false);
       setRemoveId(null);
+      deleteClassMutation.reset();
     } catch {
-      // inline
+      // shown inside the open confirmation dialog
     }
   };
 
@@ -201,12 +256,7 @@ export function AdminClassesScreen(): React.JSX.Element {
               variant="primary"
               size="compact"
               leftIcon={<Plus size={14} color={colors.white} />}
-              onPress={() => {
-                setEditingId(null);
-                setClassName('');
-                setClassTeacherStaffId(null);
-                setFormOpen(true);
-              }}
+              onPress={startCreateClass}
             />
           </View>
         </View>
@@ -380,12 +430,7 @@ export function AdminClassesScreen(): React.JSX.Element {
                     : 'Add your first class to get started.'
                 }
                 actionLabel="+ Add Class"
-                onAction={() => {
-                  setEditingId(null);
-                  setClassName('');
-                  setClassTeacherStaffId(null);
-                  setFormOpen(true);
-                }}
+                onAction={startCreateClass}
               />
             ) : (
               <>
@@ -461,16 +506,7 @@ export function AdminClassesScreen(): React.JSX.Element {
                           label="Edit"
                           variant="subtle"
                           size="compact"
-                          onPress={() => {
-                            setEditingId(cls.class_id);
-                            setClassName(cls.name || '');
-                            setClassTeacherStaffId(
-                              cls.class_teacher_staff_id
-                                ? String(cls.class_teacher_staff_id)
-                                : null,
-                            );
-                            setFormOpen(true);
-                          }}
+                          onPress={() => startEditClass(cls)}
                           style={styles.actionButton}
                         />
                         <SchoolersButton
@@ -479,6 +515,7 @@ export function AdminClassesScreen(): React.JSX.Element {
                           variant="danger"
                           size="compact"
                           onPress={() => {
+                            deleteClassMutation.reset();
                             setRemoveId(cls.class_id);
                             setRemoveOpen(true);
                           }}
@@ -500,10 +537,17 @@ export function AdminClassesScreen(): React.JSX.Element {
             cancelLabel="Cancel"
             tone="danger"
             loading={deleteClassMutation.isPending}
-            onConfirm={() => handleRemove()}
+            error={
+              deleteClassMutation.isError
+                ? apiErrorMessage(deleteClassMutation.error)
+                : null
+            }
+            errorTestID="admin-classes-remove-error"
+            onConfirm={() => void handleRemove()}
             onCancel={() => {
               setRemoveOpen(false);
               setRemoveId(null);
+              deleteClassMutation.reset();
             }}
             testID="admin-classes-remove-dialog"
           />
@@ -512,12 +556,7 @@ export function AdminClassesScreen(): React.JSX.Element {
 
       <SchoolersBottomSheet
         visible={formOpen}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingId(null);
-          setClassName('');
-          setClassTeacherStaffId(null);
-        }}
+        onClose={closeClassForm}
         title={editingId ? 'Edit Class' : 'Add Class'}
         subtitle={
           editingId
@@ -530,38 +569,39 @@ export function AdminClassesScreen(): React.JSX.Element {
             <SchoolersButton
               label="Cancel"
               variant="outline"
-              onPress={() => {
-                setFormOpen(false);
-                setEditingId(null);
-                setClassName('');
-                setClassTeacherStaffId(null);
-              }}
-              disabled={createClass.isPending || updateClass.isPending}
+              onPress={closeClassForm}
+              disabled={isSavingClass}
               style={styles.footerButton}
             />
             <SchoolersButton
               testID="admin-classes-form-save"
               label={
-                createClass.isPending || updateClass.isPending
+                isSavingClass
                   ? 'Saving...'
                   : editingId
                     ? 'Save Changes'
                     : 'Add Class'
               }
               variant="primary"
-              onPress={() => (editingId ? handleSave() : handleCreate())}
-              loading={createClass.isPending || updateClass.isPending}
+              onPress={() => {
+                if (editingId) {
+                  void handleSave();
+                } else {
+                  void handleCreate();
+                }
+              }}
+              loading={isSavingClass}
               style={styles.footerButton}
             />
           </View>
         }>
         {formOpen ? (
           <View style={{gap: spacing.space3}}>
-            {(createClass.isError || updateClass.isError) && (
+            {hasActiveClassError && (
               <FormBanner
                 testID="admin-classes-form-error"
                 tone="error"
-                message={apiErrorMessage(createClass.error ?? updateClass.error)}
+                message={apiErrorMessage(activeClassError)}
               />
             )}
             <SchoolersInput
@@ -571,7 +611,7 @@ export function AdminClassesScreen(): React.JSX.Element {
               value={className}
               onChangeText={setClassName}
               placeholder="e.g. Grade 6 - A"
-              error={createClass.isError || updateClass.isError ? 'Enter a class name' : undefined}
+              error={hasActiveClassError ? 'Enter a class name' : undefined}
             />
             <SchoolersDropdown
               label="Class teacher"
@@ -582,9 +622,9 @@ export function AdminClassesScreen(): React.JSX.Element {
               ]}
               onChange={value => setClassTeacherStaffId(value || null)}
               placeholder="No class teacher"
-              error={createClass.isError || updateClass.isError ? 'Could not assign teacher' : undefined}
+              error={hasActiveClassError ? 'Could not assign teacher' : undefined}
               testID="admin-classes-teacher-dropdown"
-              disabled={createClass.isPending || updateClass.isPending}
+              disabled={isSavingClass}
             />
             <Text
               style={{
@@ -618,6 +658,7 @@ export function AdminClassesScreen(): React.JSX.Element {
         }>
         {drawerOpen && drawerClassId != null ? (
           <ClassDrawer
+            key={drawerClassId}
             classId={drawerClassId}
             tab={drawerTab}
             onTabChange={setDrawerTab}
@@ -648,9 +689,10 @@ function ClassDrawer({
 }: ClassDrawerProps): React.JSX.Element {
   const {colors, spacing, typography} = useTheme();
 
+  const [studentPage, setStudentPage] = useState(1);
   const classesQuery = useClasses();
   const offeringsQuery = useClassOfferings(classId);
-  const studentsQuery = usePaginatedStudents(classId);
+  const studentsQuery = usePaginatedStudents(classId, studentPage);
   const teachersQuery = useTeachers();
 
   const cls = classesQuery.data?.find(c => c.class_id === classId);
@@ -705,7 +747,11 @@ function ClassDrawer({
           </View>
         </View>
       ) : tab === 'students' ? (
-        <StudentsView studentsQuery={studentsQuery} />
+        <StudentsView
+          studentsQuery={studentsQuery}
+          page={studentPage}
+          onPageChange={setStudentPage}
+        />
       ) : tab === 'subjects' ? (
         <SubjectsView offerings={offerings} offeringsQuery={offeringsQuery} />
       ) : (
@@ -717,8 +763,12 @@ function ClassDrawer({
 
 function StudentsView({
   studentsQuery,
+  page: requestedPage,
+  onPageChange,
 }: {
   studentsQuery: ReturnType<typeof usePaginatedStudents>;
+  page: number;
+  onPageChange: (page: number) => void;
 }): React.JSX.Element {
   const {colors, spacing, radii} = useTheme();
   const studentsPage = studentsQuery.data;
@@ -739,7 +789,7 @@ function StudentsView({
 
   const students = studentsPage?.students ?? [];
   const total = studentsPage?.total ?? 0;
-  const page = studentsPage?.page ?? 1;
+  const page = studentsPage?.page ?? requestedPage;
   const pageSize = studentsPage?.page_size ?? PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -796,7 +846,7 @@ function StudentsView({
           testID="admin-classes-drawer-students-pagination"
           page={page}
           totalPages={totalPages}
-          onChange={() => {}}
+          onChange={onPageChange}
           style={styles.pagination}
         />
       )}
