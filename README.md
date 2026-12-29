@@ -28,7 +28,9 @@ FastAPI backend.
   (weekly/daily/class views, admin timetable editing with copy/clear/delete,
   academic events and holidays): **complete, awaiting review**. See
   `docs/timetable.md`.
-- **Phase 9+** — remaining role portal modules (marks, fees, routes, classes,
+- **Phase 9A** — admin portal academics (classes, holidays, subjects):
+  **complete**. See `docs/academics.md`.
+- **Phase 9+** — remaining role portal modules (marks, fees, routes,
   …): pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
 

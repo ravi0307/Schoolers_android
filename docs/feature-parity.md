@@ -6,9 +6,10 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 8 (timetable). Module detail:
+**Last updated:** end of Phase 9 (classes, holidays, subjects admin modules). Module detail:
 `docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
 `docs/leave.md` (Phases 6–7) and `docs/timetable.md` (Phase 8).
+`docs/academics.md` (Phase 9).
 
 ## Foundation status
 
@@ -104,11 +105,11 @@ See `docs/timetable.md`.
 
 | Module | Web route | Gate | Android status |
 |---|---|---|---|
-| Classes (`classes`) | `/admin/classes` | — | planned |
+| Classes (`classes`) | `/admin/classes` | — | implemented (Phase 9A) |
 | Attendance (`attendance`) | `/admin/attendance` | — | implemented (Phase 5, staff attendance) |
 | Timetable (`timetable`) | `/admin/timetable` | — | implemented (Phase 8) |
-| Holidays (`holidays`) | `/admin/holidays` | — | planned |
-| Subjects (`subjects`) | `/admin/subjects` | — | planned |
+| Holidays (`holidays`) | `/admin/holidays` | — | implemented (Phase 9A) |
+| Subjects (`subjects`) | `/admin/subjects` | — | implemented (Phase 9A) |
 | Gallery (`gallery`) | `/admin/gallery` | — | planned |
 | Broadcast (`broadcast`) | `/admin/broadcast` | — | planned |
 | Students (`students`) | `/admin/students` | — | planned |

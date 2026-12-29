@@ -469,6 +469,21 @@ describe('SchoolersConfirmationDialog', () => {
     expect(getByLabelText('Delete').props.accessibilityState.disabled).toBe(true);
     expect(getByLabelText('Cancel').props.accessibilityState.disabled).toBe(true);
   });
+
+  it('renders an inline error inside the dialog', async () => {
+    const {getByTestId} = await render(
+      <SchoolersConfirmationDialog
+        visible
+        title="Delete?"
+        error="Could not remove"
+        errorTestID="dialog-error"
+        onConfirm={jest.fn()}
+        onCancel={jest.fn()}
+      />,
+    );
+
+    expect(getByTestId('dialog-error')).toBeTruthy();
+  });
 });
 
 describe('SchoolersLoader', () => {
