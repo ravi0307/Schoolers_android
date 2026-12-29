@@ -30,7 +30,9 @@ FastAPI backend.
   `docs/timetable.md`.
 - **Phase 9A** — admin portal academics (classes, holidays, subjects):
   **complete**. See `docs/academics.md`.
-- **Phase 9+** — remaining role portal modules (marks, fees, routes,
+- **Phase 10A** — admin Students management (directory, filters, summaries,
+  details, add/edit forms): **complete**. See `docs/students.md`.
+- **Phase 10+** — remaining role portal modules (staff, marks, fees, routes,
   …): pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
 
@@ -73,6 +75,8 @@ Android builds. See `docs/development-setup.md`.
 - `docs/attendance.md` — Phase 5 attendance module (parent, teacher, admin staff)
 - `docs/leave.md` — Phase 6 parent leave and Phase 7 admin leave modules
 - `docs/timetable.md` — Phase 8 timetable module (parent, teacher, admin)
+- `docs/academics.md` — Phase 9 admin academics setup (classes, subjects, holidays)
+- `docs/students.md` — Phase 10A admin Students management
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules
