@@ -26,6 +26,7 @@ export type PortalStackParamList = {
   AdminSubjects: undefined;
   AdminStudents: undefined;
   AdminStaff: undefined;
+  AdminBroadcast: undefined;
   AdminLeave: undefined;
 };
 

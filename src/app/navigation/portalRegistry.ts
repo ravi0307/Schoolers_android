@@ -106,7 +106,7 @@ const PORTALS: Record<PortalKey, PortalDefinition> = {
       {key: 'holidays', label: 'Holidays', webRoute: '/admin/holidays', status: 'implemented', screen: 'AdminHolidays'},
       {key: 'subjects', label: 'Subjects', webRoute: '/admin/subjects', status: 'implemented', screen: 'AdminSubjects'},
       {key: 'gallery', label: 'Gallery', webRoute: '/admin/gallery', status: 'planned'},
-      {key: 'broadcast', label: 'Broadcast', webRoute: '/admin/broadcast', status: 'planned'},
+      {key: 'broadcast', label: 'Broadcast', webRoute: '/admin/broadcast', status: 'implemented', screen: 'AdminBroadcast'},
       {key: 'students', label: 'Students', webRoute: '/admin/students', status: 'implemented', screen: 'AdminStudents'},
       {key: 'staff', label: 'Staff', webRoute: '/admin/staff', status: 'implemented', screen: 'AdminStaff'},
       {key: 'routes', label: 'Routes', webRoute: '/admin/routes', feature: 'route_enabled', status: 'planned'},
