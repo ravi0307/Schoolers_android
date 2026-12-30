@@ -6,10 +6,10 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 9 (classes, holidays, subjects admin modules). Module detail:
+**Last updated:** end of Phase 10A (admin Students module). Module detail:
 `docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
 `docs/leave.md` (Phases 6–7) and `docs/timetable.md` (Phase 8).
-`docs/academics.md` (Phase 9).
+`docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A).
 
 ## Foundation status
 
@@ -55,6 +55,13 @@ schedule, class timetable, workload) and admin / sub-admin (weekly editor with
 copy/clear/delete, class overview, holidays and academic events); PDF download
 and print are web-only notices and parent weekly attendance KPIs are deferred.
 See `docs/timetable.md`.
+Phase 9A adds admin academic setup for classes, subjects and holidays
+(`docs/academics.md`). Phase 10A adds Admin Students management for admin /
+sub-admin: directory with search/class/status/gender/attendance-date filters,
+summary cards, local sort and pagination, details drawer (overview, parent,
+documents, academic), and create/edit forms with discard and save-pending
+guards. Photo/document uploads are deferred with an informational notice; see
+`docs/students.md`.
 
 ## Parent portal (home: Home)
 
@@ -112,7 +119,7 @@ See `docs/timetable.md`.
 | Subjects (`subjects`) | `/admin/subjects` | — | implemented (Phase 9A) |
 | Gallery (`gallery`) | `/admin/gallery` | — | planned |
 | Broadcast (`broadcast`) | `/admin/broadcast` | — | planned |
-| Students (`students`) | `/admin/students` | — | planned |
+| Students (`students`) | `/admin/students` | — | implemented (Phase 10A) |
 | Staff (`staff`) | `/admin/staff` | — | planned |
 | Routes (`routes`) | `/admin/routes` | `route_enabled` | planned |
 | Vehicle Monitoring (`vehicle-monitoring`) | `/admin/vehicle-monitoring` | `route_enabled` | planned |

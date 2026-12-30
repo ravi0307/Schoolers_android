@@ -24,6 +24,7 @@ export type PortalStackParamList = {
   AdminTimetable: undefined;
   AdminHolidays: undefined;
   AdminSubjects: undefined;
+  AdminStudents: undefined;
   AdminLeave: undefined;
 };
 
