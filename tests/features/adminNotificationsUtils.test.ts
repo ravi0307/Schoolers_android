@@ -74,6 +74,7 @@ describe('admin notification helpers', () => {
       from: '',
       to: '',
       sort: 'newest',
+      recentOnly: false,
     });
   });
 
@@ -226,6 +227,51 @@ describe('admin notification helpers', () => {
     expect(summary).toEqual({total: 4, unread: 2, read: 2, recent: 2});
   });
 
+  it('recentOnly matches the Recent summary membership (undated records excluded)', () => {
+    jest.useFakeTimers({
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+        'queueMicrotask',
+      ],
+    });
+    jest.setSystemTime(NOW);
+    try {
+      const records = [
+        makeNotification({
+          notification_id: 1,
+          message: 'Fresh notice',
+          sent_at: '2026-12-30T09:00:00',
+        }),
+        makeNotification({
+          notification_id: 2,
+          message: 'Stale notice',
+          sent_at: '2026-12-20T09:00:00',
+        }),
+        makeNotification({
+          notification_id: 3,
+          message: 'Undated notice',
+          sent_at: null,
+        }),
+      ];
+
+      const recentIds = filterAdminNotifications(records, {
+        ...EMPTY_ADMIN_NOTIFICATION_FILTERS,
+        recentOnly: true,
+      }).map(item => item.notification_id);
+
+      expect(recentIds).toEqual([1]);
+      expect(summarizeAdminNotifications(records, NOW).recent).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('counts active filters and validates date ranges', () => {
     expect(adminNotificationActiveFilterCount(EMPTY_ADMIN_NOTIFICATION_FILTERS)).toBe(
       0,
@@ -238,6 +284,7 @@ describe('admin notification helpers', () => {
         from: '',
         to: '',
         sort: 'oldest',
+        recentOnly: false,
       }),
     ).toBe(0);
     expect(
@@ -248,8 +295,20 @@ describe('admin notification helpers', () => {
         from: '2026-12-01',
         to: '2026-12-30',
         sort: 'newest',
+        recentOnly: false,
       }),
     ).toBe(5);
+    expect(
+      adminNotificationActiveFilterCount({
+        search: '',
+        category: '',
+        readStatus: '',
+        from: '',
+        to: '',
+        sort: 'newest',
+        recentOnly: true,
+      }),
+    ).toBe(1);
 
     expect(validateAdminNotificationDateRange('', '')).toBeNull();
     expect(

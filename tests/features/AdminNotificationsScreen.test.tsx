@@ -512,11 +512,25 @@ describe('AdminNotificationsScreen', () => {
     listNotificationsSpy.mockResolvedValue([
       makeNotification({notification_id: 1, status: 'Unread'}),
       makeNotification({notification_id: 2, status: 'Read'}),
+      makeNotification({
+        notification_id: 3,
+        status: 'Read',
+        sent_at: '2026-12-01T09:00:00',
+      }),
     ]);
 
     const screen = await renderScreen();
     const {findByTestId, getByTestId, queryByTestId} = screen;
     await findByTestId('admin-notifications-card-1');
+
+    // Recent tap applies the same 7-day rule as the Recent summary count,
+    // excluding both the older record and undated records.
+    await fireEvent.press(getByTestId('admin-notifications-summary-recent'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-notifications-card-3')).toBeNull();
+    });
+    expect(getByTestId('admin-notifications-card-1')).toBeTruthy();
+    expect(getByTestId('admin-notifications-card-2')).toBeTruthy();
 
     await fireEvent.press(getByTestId('admin-notifications-summary-unread'));
     await waitFor(() => {

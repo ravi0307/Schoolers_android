@@ -87,6 +87,12 @@ export interface AdminNotificationFilters {
   from: string;
   to: string;
   sort: AdminNotificationSort;
+  /**
+   * When set, the list uses the exact same seven-day membership rule as the
+   * Recent summary card (`isWithinLastNDays`), so undated records are excluded
+   * and both surfaces always show the same records.
+   */
+  recentOnly: boolean;
 }
 
 export interface AdminNotificationSummary {

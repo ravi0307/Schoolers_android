@@ -19,7 +19,6 @@ import {
   Rocket,
 } from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
-import {addDays, localDateKey} from '@/shared/format';
 import {useAuthStore} from '@/core/auth/authStore';
 import {
   SchoolersBadge,
@@ -234,14 +233,22 @@ export function AdminNotificationsScreen(): React.JSX.Element {
     if (kind === 'total') {
       next = {...EMPTY_ADMIN_NOTIFICATION_FILTERS};
     } else if (kind === 'recent') {
-      const from = localDateKey(addDays(new Date(), -7));
-      next = {...appliedFilters, search: '', category: '', readStatus: '', from, to: ''};
+      next = {
+        ...appliedFilters,
+        search: '',
+        category: '',
+        readStatus: '',
+        from: '',
+        to: '',
+        recentOnly: true,
+      };
     } else {
       next = {
         ...appliedFilters,
         search: '',
         category: '',
         readStatus: kind === 'unread' ? 'Unread' : 'Read',
+        recentOnly: false,
       };
     }
     setFilters(next);

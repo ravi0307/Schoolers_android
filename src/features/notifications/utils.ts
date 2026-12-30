@@ -271,6 +271,7 @@ export const EMPTY_ADMIN_NOTIFICATION_FILTERS: AdminNotificationFilters = {
   from: '',
   to: '',
   sort: 'newest',
+  recentOnly: false,
 };
 
 /** Mirrors the web `readStatusOf` fallbacks for legacy/alternate row shapes. */
@@ -401,6 +402,9 @@ export function adminNotificationActiveFilterCount(
   if (filters.to) {
     count += 1;
   }
+  if (filters.recentOnly) {
+    count += 1;
+  }
   return count;
 }
 
@@ -435,6 +439,13 @@ export function filterAdminNotifications(
         adminNotificationReadStatus(record) !== filters.readStatus
       ) {
         return false;
+      }
+      if (filters.recentOnly) {
+        // Same membership rule as the Recent summary card: undated records
+        // are never "recent".
+        if (!isWithinLastNDays(adminNotificationTimestamp(record), 7)) {
+          return false;
+        }
       }
       if (filters.from || filters.to) {
         const timestamp = adminNotificationTimestamp(record);
