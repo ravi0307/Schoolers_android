@@ -50,3 +50,54 @@ export interface NotificationFilters {
   read_status: string;
   sort: string;
 }
+
+// Admin notifications -------------------------------------------------------
+
+/**
+ * School notification contract mirrored from
+ * `schoolers_backend/services/notifications_service/schemas.py`.
+ * Legacy/web-compatible fields stay optional so older rows still render.
+ */
+export interface AdminNotificationRecord {
+  notification_id: number;
+  school_id: number;
+  type: string;
+  message: string;
+  status: string;
+  sent_at: string | null;
+  email_recipients?: string[];
+  title?: string | null;
+  sender?: string | null;
+  is_read?: boolean;
+  read?: boolean;
+  read_at?: string | null;
+  created_at?: string | null;
+  createdAt?: string | null;
+  timestamp?: string | null;
+  date?: string | null;
+}
+
+export type AdminNotificationReadStatus = 'Read' | 'Unread';
+export type AdminNotificationSort = 'newest' | 'oldest';
+
+export interface AdminNotificationFilters {
+  search: string;
+  category: string;
+  readStatus: '' | AdminNotificationReadStatus;
+  from: string;
+  to: string;
+  sort: AdminNotificationSort;
+}
+
+export interface AdminNotificationSummary {
+  total: number;
+  unread: number;
+  read: number;
+  recent: number;
+}
+
+export interface MarkAllAdminNotificationsResult {
+  total: number;
+  updated: number;
+  failed: number;
+}
