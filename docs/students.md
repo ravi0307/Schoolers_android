@@ -42,10 +42,11 @@ isolation remain authoritative; tokens stay in Keystore.
 - Header **Student Management** with Refresh and **+ Add Student**; subtitle
   summarising the screen purpose.
 - Four summary cards from `GET /students/summary`: Total Students, Active
-  Students, Present Today and Absent Today. While the directory or summary is
-  loading the values show `–`; if the summary request fails the cards fall
-  back to the loaded directory count (`total` / `active` = loaded students,
-  present/absent = `0`) matching the web fallbacks.
+  Students, Present Today and Absent Today. All four cards stay in the loading
+  state (`–`) until the summary request settles, even if the directory loads
+  first; if the summary request fails the cards fall back to the loaded
+  directory count (`total` / `active` = loaded students, present/absent = `0`)
+  matching the web fallbacks.
 - Filters card:
   - Search (name, admission number or roll number), Class dropdown, Status
     dropdown (`All Status` / `Active` / `Inactive`), Gender dropdown, Attendance
@@ -56,6 +57,10 @@ isolation remain authoritative; tokens stay in Keystore.
     client-side to the loaded rows via `filterStudents`.
   - **Clear Filters** resets the draft and applied filters and returns to page
     1.
+  - If the classes list request fails, an inline error banner shows
+    `Could not load classes: <error>` with a **Retry classes** action; the
+    header **Refresh** action also refetches classes alongside students and
+    summaries.
 - Local sorting (`sortStudents`) and local pagination (10 / 20 / 50 per page)
   mirror the web table: changing sort or page size resets to page 1, the page
   is clamped when data shrinks, and the range label shows
@@ -66,7 +71,10 @@ isolation remain authoritative; tokens stay in Keystore.
   **Edit** actions (the web row menu only duplicated View/Edit, so it is
   replaced by the two buttons; tapping a card also opens the details sheet).
 - Loading, error + retry, empty ("No students yet." with Add Student action)
-  and no-match ("No students match.") states are handled.
+  and no-match ("No students match." / "No students match the current
+  filters.") states are handled. An empty filtered server response (search,
+  class or attendance-date filters) shows the no-match state, while "No
+  students yet." is reserved for an unfiltered empty school.
 - Add/Edit success shows a success banner on the main screen:
   `<name> added — Roll No: <roll>` (falls back to `generated` when the API
   omits the roll number) or `Student updated successfully`.
@@ -186,5 +194,5 @@ npx jest --no-coverage --forceExit --maxWorkers=4
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **33 suites / 448 tests**, `tsc --noEmit` clean, ESLint 0 errors /
+Full suite: **33 suites / 453 tests**, `tsc --noEmit` clean, ESLint 0 errors /
 0 warnings.

@@ -1,25 +1,14 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {academicsKeys} from '@/features/academics/hooks';
 import * as api from './api';
+import {studentsKeys} from './keys';
 import type {
   StudentCreatePayload,
   StudentListParams,
   StudentUpdatePayload,
 } from './types';
 
-export const studentsKeys = {
-  all: () => ['students'] as const,
-  directory: (params: StudentListParams) =>
-    [
-      'students',
-      'directory',
-      params.search ?? '',
-      params.class_id ?? null,
-      params.attendance_date ?? '',
-      Boolean(params.include_inactive),
-    ] as const,
-  summary: (date: string) => ['students', 'summary', date] as const,
-};
+export {studentsKeys} from './keys';
 
 type StudentsQueryClient = ReturnType<typeof useQueryClient>;
 

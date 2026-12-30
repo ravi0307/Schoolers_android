@@ -171,6 +171,77 @@ describe('student payload helpers', () => {
     });
   });
 
+  it('trims optional text fields and sends null for whitespace-only values', () => {
+    expect(
+      buildStudentCreatePayload({
+        ...EMPTY_STUDENT_DRAFT,
+        name: 'Asha Rao',
+        classId: '10',
+        birthCertificateNumber: '  BC-2  ',
+        parentName: '  Ravi Rao ',
+        parentPhone: ' 9876543210 ',
+        parentEmail: ' ravi@example.com ',
+        parentAddress: ' 12 Main Road ',
+        parentEmergencyNumber: ' 8888888888 ',
+      }),
+    ).toMatchObject({
+      birth_certificate_number: 'BC-2',
+      parent_name: 'Ravi Rao',
+      parent_phone: '9876543210',
+      parent_email: 'ravi@example.com',
+      parent_address: '12 Main Road',
+      parent_emergency_number: '8888888888',
+    });
+
+    expect(
+      buildStudentCreatePayload({
+        ...EMPTY_STUDENT_DRAFT,
+        name: 'Asha Rao',
+        classId: '10',
+        birthCertificateNumber: '   ',
+        parentName: '   ',
+        parentAddress: ' \t ',
+      }),
+    ).toMatchObject({
+      birth_certificate_number: null,
+      parent_name: null,
+      parent_address: null,
+    });
+  });
+
+  it('compares trimmed optional text on edit without patching untouched legacy spacing', () => {
+    const student = makeStudent({
+      birth_certificate_number: ' BC-1 ',
+      parent_name: ' Ravi Rao ',
+      parent_phone: ' 9999999999 ',
+      parent_email: ' ravi@example.com ',
+      parent_address: ' 12 Main Road ',
+      parent_emergency_number: ' 8888888888 ',
+    });
+    const draft = studentToDraft(student);
+    expect(buildStudentUpdatePayload(student, draft)).toEqual({});
+    expect(
+      buildStudentUpdatePayload(student, {
+        ...draft,
+        parentName: '  Ravi Rao  ',
+        parentAddress: ' 12 Main Road ',
+      }),
+    ).toEqual({});
+
+    expect(
+      buildStudentUpdatePayload(student, {
+        ...draft,
+        birthCertificateNumber: ' BC-2 ',
+        parentName: '   ',
+        parentPhone: ' 9123456789 ',
+      }),
+    ).toEqual({
+      birth_certificate_number: 'BC-2',
+      parent_name: null,
+      parent_phone: '9123456789',
+    });
+  });
+
   it('builds a PATCH payload with only changed fields', () => {
     const student = makeStudent({
       aadhaar_number: '12345',

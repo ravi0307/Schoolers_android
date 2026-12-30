@@ -134,26 +134,35 @@ export function AdminStudentsScreen(): React.JSX.Element {
   const pageItems = filteredStudents.slice(pageStart, pageStart + pageSize);
 
   const summary = summaryQuery.data;
+  const summaryLoading = summaryQuery.isLoading;
   const totalStudents = summary
     ? summary.total_students
-    : studentsQuery.isLoading
+    : summaryLoading
     ? '–'
     : students.length;
   const activeStudents = summary
     ? summary.active_students
-    : studentsQuery.isLoading
+    : summaryLoading
     ? '–'
     : students.length;
   const presentToday = summary
     ? summary.present_today
-    : studentsQuery.isLoading
+    : summaryLoading
     ? '–'
     : 0;
   const absentToday = summary
     ? summary.absent_today
-    : studentsQuery.isLoading
+    : summaryLoading
     ? '–'
     : 0;
+  const hasActiveFilters = Boolean(
+    applied.search ||
+      applied.classId ||
+      applied.attendanceDate ||
+      applied.gender ||
+      applied.status !== 'all',
+  );
+  const isFilteredEmpty = hasActiveFilters || students.length > 0;
 
   const openAdd = () => {
     setNotice(null);
@@ -202,6 +211,7 @@ export function AdminStudentsScreen(): React.JSX.Element {
   const refresh = () => {
     void studentsQuery.refetch();
     void summaryQuery.refetch();
+    void classesQuery.refetch();
   };
 
   const pageSizeOptions = STUDENT_PAGE_SIZE_OPTIONS;
@@ -255,6 +265,25 @@ export function AdminStudentsScreen(): React.JSX.Element {
             testID="admin-students-notice"
             tone="success"
             message={notice}
+          />
+        </View>
+      ) : null}
+
+      {classesQuery.isError ? (
+        <View style={{marginBottom: spacing.space3, gap: spacing.space2}}>
+          <FormBanner
+            testID="admin-students-classes-error"
+            tone="error"
+            message={`Could not load classes: ${apiErrorMessage(
+              classesQuery.error,
+            )}`}
+          />
+          <SchoolersButton
+            testID="admin-students-classes-retry"
+            label="Retry classes"
+            variant="outline"
+            size="compact"
+            onPress={() => void classesQuery.refetch()}
           />
         </View>
       ) : null}
@@ -468,10 +497,10 @@ export function AdminStudentsScreen(): React.JSX.Element {
             testID="admin-students-empty"
             icon={<Users size={26} color={colors.primary} />}
             title={
-              students.length ? 'No students match.' : 'No students yet.'
+              isFilteredEmpty ? 'No students match.' : 'No students yet.'
             }
             description={
-              students.length
+              isFilteredEmpty
                 ? 'No students match the current filters.'
                 : 'Add your first student to get started.'
             }

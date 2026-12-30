@@ -586,4 +586,121 @@ describe('AdminStudentsScreen', () => {
         .length,
     ).toBeGreaterThan(0);
   });
+
+  it('keeps summary cards loading until the summary request settles', async () => {
+    const summaryDeferred = deferred<StudentsSummary>();
+    jest.spyOn(api, 'listAllStudents').mockResolvedValue([makeStudent()]);
+    jest
+      .spyOn(api, 'getStudentsSummary')
+      .mockReturnValue(summaryDeferred.promise);
+
+    const {findByTestId, getByTestId} = await renderScreen();
+    await findByTestId('admin-students-card-1');
+
+    for (const testID of [
+      'admin-students-summary-total',
+      'admin-students-summary-active',
+      'admin-students-summary-present',
+      'admin-students-summary-absent',
+    ]) {
+      expect(
+        within(getByTestId(testID)).getAllByText('–').length,
+      ).toBeGreaterThan(0);
+    }
+
+    await act(async () => {
+      summaryDeferred.resolve(
+        makeSummary({
+          total_students: 1,
+          active_students: 1,
+          present_today: 1,
+          absent_today: 0,
+        }),
+      );
+    });
+    await waitFor(() => {
+      expect(
+        within(getByTestId('admin-students-summary-total')).getAllByText('1')
+          .length,
+      ).toBeGreaterThan(0);
+    });
+  });
+
+  it('shows class-list errors with retry and refreshes classes', async () => {
+    jest
+      .spyOn(academicsApi, 'listClasses')
+      .mockRejectedValueOnce(new Error('Classes unavailable'))
+      .mockResolvedValue([makeClass()]);
+    mockStudents([makeStudent()]);
+
+    const {findByTestId, getByTestId, queryByTestId} = await renderScreen();
+    await findByTestId('admin-students-card-1');
+
+    const banner = await findByTestId('admin-students-classes-error');
+    expect(
+      within(banner).getByText('Could not load classes: Classes unavailable'),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByTestId('admin-students-classes-retry'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-students-classes-error')).toBeNull();
+    });
+    expect(academicsApi.listClasses).toHaveBeenCalledTimes(2);
+
+    await fireEvent.press(getByTestId('admin-students-refresh'));
+    await waitFor(() => {
+      expect(academicsApi.listClasses).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it('distinguishes a filtered empty result from an empty school', async () => {
+    mockStudents(
+      [],
+      makeSummary({
+        total_students: 0,
+        active_students: 0,
+        present_today: 0,
+        absent_today: 0,
+      }),
+    );
+
+    const {findByTestId, getByTestId} = await renderScreen();
+    await findByTestId('admin-students-empty');
+    expect(
+      within(getByTestId('admin-students-empty')).getByText('No students yet.'),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('admin-students-empty')).getByText(
+        'Add your first student to get started.',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.changeText(getByTestId('admin-students-search'), 'missing');
+    await fireEvent.press(getByTestId('admin-students-apply-filters'));
+
+    await waitFor(() => {
+      expect(api.listAllStudents).toHaveBeenLastCalledWith(
+        expect.objectContaining({search: 'missing'}),
+      );
+      expect(
+        within(getByTestId('admin-students-empty')).getByText(
+          'No students match.',
+        ),
+      ).toBeTruthy();
+    });
+    expect(
+      within(getByTestId('admin-students-empty')).getByText(
+        'No students match the current filters.',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.press(getByTestId('admin-students-clear-filters'));
+    await waitFor(() => {
+      expect(
+        within(getByTestId('admin-students-empty')).getByText(
+          'No students yet.',
+        ),
+      ).toBeTruthy();
+    });
+  });
 });

@@ -272,6 +272,9 @@ describe('AdminClassesScreen', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: ['attendance', 'classes'],
       });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['students', 'directory'],
+      });
     });
     await waitFor(() => {
       expect(queryByTestId('admin-classes-form-sheet')).toBeNull();

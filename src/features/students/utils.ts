@@ -190,13 +190,13 @@ export function buildStudentCreatePayload(
     gender: draft.gender || null,
     photo_url: draft.photoUrl || null,
     aadhaar_number: normalizeAadhaar(draft.aadhaarNumber) || null,
-    birth_certificate_number: draft.birthCertificateNumber || null,
+    birth_certificate_number: draft.birthCertificateNumber.trim() || null,
     documents: draft.documents.length ? draft.documents : null,
-    parent_name: draft.parentName || null,
-    parent_phone: draft.parentPhone || null,
-    parent_email: draft.parentEmail || null,
-    parent_address: draft.parentAddress || null,
-    parent_emergency_number: draft.parentEmergencyNumber || null,
+    parent_name: draft.parentName.trim() || null,
+    parent_phone: draft.parentPhone.trim() || null,
+    parent_email: draft.parentEmail.trim() || null,
+    parent_address: draft.parentAddress.trim() || null,
+    parent_emergency_number: draft.parentEmergencyNumber.trim() || null,
   };
 }
 
@@ -211,6 +211,10 @@ export function buildStudentUpdatePayload(
 ): StudentUpdatePayload {
   const same = (a: string | null | undefined, b: string | null | undefined) =>
     (a ?? '') === (b ?? '');
+  const trimmedDiffers = (
+    draftValue: string,
+    stored: string | null | undefined,
+  ) => draftValue.trim() !== (stored ?? '').trim();
   const updates: StudentUpdatePayload = {};
   const nextName = draft.name.trim();
   const aadhaarChanged =
@@ -232,8 +236,14 @@ export function buildStudentUpdatePayload(
   if (aadhaarChanged) {
     updates.aadhaar_number = normalizeAadhaar(draft.aadhaarNumber) || null;
   }
-  if (!same(draft.birthCertificateNumber, student.birth_certificate_number)) {
-    updates.birth_certificate_number = draft.birthCertificateNumber || null;
+  if (
+    trimmedDiffers(
+      draft.birthCertificateNumber,
+      student.birth_certificate_number,
+    )
+  ) {
+    updates.birth_certificate_number =
+      draft.birthCertificateNumber.trim() || null;
   }
   const existingDocuments = Array.isArray(student.documents)
     ? student.documents
@@ -241,20 +251,26 @@ export function buildStudentUpdatePayload(
   if (JSON.stringify(draft.documents) !== JSON.stringify(existingDocuments)) {
     updates.documents = draft.documents.length ? draft.documents : null;
   }
-  if (!same(draft.parentName, student.parent_name)) {
-    updates.parent_name = draft.parentName || null;
+  if (trimmedDiffers(draft.parentName, student.parent_name)) {
+    updates.parent_name = draft.parentName.trim() || null;
   }
-  if (!same(draft.parentPhone, student.parent_phone)) {
-    updates.parent_phone = draft.parentPhone || null;
+  if (trimmedDiffers(draft.parentPhone, student.parent_phone)) {
+    updates.parent_phone = draft.parentPhone.trim() || null;
   }
-  if (!same(draft.parentEmail, student.parent_email)) {
-    updates.parent_email = draft.parentEmail || null;
+  if (trimmedDiffers(draft.parentEmail, student.parent_email)) {
+    updates.parent_email = draft.parentEmail.trim() || null;
   }
-  if (!same(draft.parentAddress, student.parent_address)) {
-    updates.parent_address = draft.parentAddress || null;
+  if (trimmedDiffers(draft.parentAddress, student.parent_address)) {
+    updates.parent_address = draft.parentAddress.trim() || null;
   }
-  if (!same(draft.parentEmergencyNumber, student.parent_emergency_number)) {
-    updates.parent_emergency_number = draft.parentEmergencyNumber || null;
+  if (
+    trimmedDiffers(
+      draft.parentEmergencyNumber,
+      student.parent_emergency_number,
+    )
+  ) {
+    updates.parent_emergency_number =
+      draft.parentEmergencyNumber.trim() || null;
   }
   return updates;
 }
