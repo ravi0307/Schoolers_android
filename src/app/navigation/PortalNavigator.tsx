@@ -14,6 +14,7 @@ import {
   AdminSubjectsScreen,
 } from '@/features/academics';
 import {AdminStudentsScreen} from '@/features/students';
+import {AdminStaffScreen} from '@/features/staff';
 import {ParentAttendanceScreen} from '@/features/attendance';
 import {AdminLeaveScreen, ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
@@ -123,6 +124,7 @@ function PortalStack({
           <Stack.Screen name="AdminHolidays" component={AdminHolidaysScreen} />
           <Stack.Screen name="AdminSubjects" component={AdminSubjectsScreen} />
           <Stack.Screen name="AdminStudents" component={AdminStudentsScreen} />
+          <Stack.Screen name="AdminStaff" component={AdminStaffScreen} />
         </>
       ) : null}
     </Stack.Navigator>

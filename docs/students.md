@@ -145,8 +145,8 @@ when editing.
   dependency). The form shows an explicit info banner, existing `photo_url`
   and `documents` are preserved on edit, and the view drawer can open existing
   uploaded media/document URLs.
-- **Admin Staff management is not part of Phase 10A** and remains `planned`
-  for a later phase; admin Attendance already covers staff attendance.
+- **Admin Staff management is not part of Phase 10A**; it is implemented in
+  Phase 10B (`docs/staff.md`).
 - The web row action menu is replaced by direct View/Edit buttons since it only
   contained those two actions.
 - The backend `StudentRead` response model currently omits `is_active` and
@@ -198,5 +198,5 @@ npx jest --no-coverage --forceExit --maxWorkers=4
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **33 suites / 453 tests**, `tsc --noEmit` clean, ESLint 0 errors /
+Full suite: **35 suites / 490 tests**, `tsc --noEmit` clean, ESLint 0 errors /
 0 warnings.
