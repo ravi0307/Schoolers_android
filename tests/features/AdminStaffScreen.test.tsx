@@ -1406,4 +1406,229 @@ describe('AdminStaffScreen', () => {
     const modal = openModal(screen);
     expect(await modal.findByText('Sub-Admin')).toBeTruthy();
   });
+
+  it('filters unrecorded staff as Not Marked and searches by STAFF### id', async () => {
+    mockStaff([
+      makeStaff({staff_id: 1, name: 'Asha Rao', role: 'Teacher'}),
+      makeStaff({
+        staff_id: 2,
+        name: 'Bina Das',
+        email: 'bina@example.com',
+      }),
+    ]);
+    attendance = mockAttendance([
+      makeAttendance({attendance_id: 1, staff_id: 1, date: TODAY, status: 'Present'}),
+    ]);
+
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-staff-card-1');
+
+    await fireEvent.changeText(getByTestId('admin-staff-search'), 'STAFF002');
+    await fireEvent.press(getByTestId('admin-staff-apply-filters'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-staff-card-1')).toBeNull();
+    });
+    expect(getByTestId('admin-staff-card-2')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('admin-staff-clear-filters'));
+    await waitFor(() => {
+      expect(getByTestId('admin-staff-card-1')).toBeTruthy();
+    });
+    await chooseDropdown(screen, 'admin-staff-attendance-filter', 'Not Marked');
+    await fireEvent.press(getByTestId('admin-staff-apply-filters'));
+    await waitFor(() => {
+      expect(queryByTestId('admin-staff-card-1')).toBeNull();
+    });
+    expect(getByTestId('admin-staff-card-2')).toBeTruthy();
+  });
+
+  it('keeps the newly applied date status when a stale row save fails', async () => {
+    mockStaff([makeStaff({staff_id: 1})]);
+    attendance = mockAttendance([
+      makeAttendance({
+        attendance_id: 1,
+        staff_id: 1,
+        date: '2026-12-29',
+        status: 'Present',
+      }),
+      makeAttendance({
+        attendance_id: 2,
+        staff_id: 1,
+        date: TODAY,
+        status: 'Absent',
+      }),
+    ]);
+    const pending = deferred<StaffAttendanceRecord[]>();
+    attendance.markSpy.mockImplementationOnce(() => pending.promise);
+
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId} = screen;
+    await findByTestId('admin-staff-card-1');
+
+    await chooseDate(
+      screen,
+      'admin-staff-attendance-date-filter',
+      '29 December 2026',
+    );
+    await fireEvent.press(getByTestId('admin-staff-apply-filters'));
+    await waitFor(() => {
+      expect(getByTestId('admin-staff-current-date').props.children).toBe(
+        'Tue, Dec 29, 2026',
+      );
+      expect(
+        getByTestId('admin-staff-attendance-present-1').props.accessibilityState
+          .selected,
+      ).toBe(true);
+    });
+
+    await fireEvent.press(getByTestId('admin-staff-attendance-absent-1'));
+    await waitFor(() => {
+      expect(attendance.markSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      getByTestId('admin-staff-attendance-absent-1').props.accessibilityState
+        .selected,
+    ).toBe(true);
+
+    await chooseDate(
+      screen,
+      'admin-staff-attendance-date-filter',
+      '30 December 2026',
+    );
+    await fireEvent.press(getByTestId('admin-staff-apply-filters'));
+    await waitFor(() => {
+      expect(getByTestId('admin-staff-current-date').props.children).toBe(
+        'Wed, Dec 30, 2026',
+      );
+      expect(
+        getByTestId('admin-staff-attendance-absent-1').props.accessibilityState
+          .selected,
+      ).toBe(true);
+    });
+    expect(
+      within(getByTestId('admin-staff-summary-absent')).getAllByText('1').length,
+    ).toBeGreaterThan(0);
+
+    await act(async () => {
+      pending.reject(new Error('Save failed'));
+    });
+    await waitFor(() => {
+      expect(attendance.markSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      getByTestId('admin-staff-attendance-absent-1').props.accessibilityState
+        .selected,
+    ).toBe(true);
+    expect(
+      getByTestId('admin-staff-attendance-present-1').props.accessibilityState
+        .selected,
+    ).toBe(false);
+    expect(
+      within(getByTestId('admin-staff-summary-absent')).getAllByText('1').length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(getByTestId('admin-staff-summary-not-marked')).getAllByText('0')
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('excludes removed staff from the attendance summary', async () => {
+    const staffRows = [
+      makeStaff({staff_id: 1, name: 'Asha Rao', role: 'Teacher'}),
+      makeStaff({
+        staff_id: 2,
+        name: 'Bina Das',
+        email: 'bina@example.com',
+      }),
+    ];
+    jest
+      .spyOn(staffApi, 'listStaff')
+      .mockImplementation(async () => [...staffRows]);
+    jest.spyOn(staffApi, 'deleteStaff').mockImplementation(async staffId => {
+      const index = staffRows.findIndex(row => row.staff_id === staffId);
+      if (index >= 0) staffRows.splice(index, 1);
+    });
+    attendance = mockAttendance([
+      makeAttendance({attendance_id: 1, staff_id: 1, date: TODAY, status: 'Present'}),
+    ]);
+
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-staff-card-1');
+
+    await fireEvent.press(getByTestId('admin-staff-remove-1'));
+    const dialog = within(await findByTestId('admin-staff-remove-dialog'));
+    await fireEvent.press(dialog.getByText('Remove'));
+
+    await waitFor(() => {
+      expect(queryByTestId('admin-staff-card-1')).toBeNull();
+    });
+    expect(getByTestId('admin-staff-card-2')).toBeTruthy();
+    expect(
+      within(getByTestId('admin-staff-summary-total')).getAllByText('1').length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(getByTestId('admin-staff-summary-present')).getAllByText('0').length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(getByTestId('admin-staff-summary-not-marked')).getAllByText('1')
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      getByTestId('admin-staff-mark-all').props.accessibilityState.disabled,
+    ).toBe(false);
+  });
+
+  it('preserves a stored custom title when editing another field', async () => {
+    const staff = makeStaff({
+      staff_id: 1,
+      name: 'Asha Rao',
+      role: 'Senior Teacher',
+      role_title: null,
+    });
+    mockStaff([staff]);
+    const updateSpy = jest
+      .spyOn(staffApi, 'updateStaff')
+      .mockResolvedValue({...staff, phone: '9876543211'});
+
+    const screen = await renderScreen();
+    const {findByTestId, getByTestId, queryByTestId} = screen;
+    await findByTestId('admin-staff-card-1');
+    await fireEvent.press(getByTestId('admin-staff-edit-1'));
+    const sheet = within(await findByTestId('admin-staff-form-sheet'));
+    expect(sheet.getByDisplayValue('Senior Teacher')).toBeTruthy();
+    expect(sheet.getByText('Other staff')).toBeTruthy();
+    expect(
+      getByTestId('admin-staff-form-save').props.accessibilityState.disabled,
+    ).toBe(true);
+
+    await fireEvent.changeText(
+      getByTestId('admin-staff-phone-input'),
+      '9876543211',
+    );
+    await fireEvent.press(getByTestId('admin-staff-form-save'));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(updateSpy).toHaveBeenCalledWith(1, {
+      name: 'Asha Rao',
+      role: 'Senior Teacher',
+      phone: '9876543211',
+      email: 'asha@example.com',
+      date_of_birth: '1990-08-15',
+      date_of_joining: '2021-06-01',
+      marital_status: 'Single',
+      gender: 'Female',
+      present_address: '12 Main Road',
+      permanent_address: '34 Park Street',
+      aadhaar_card: '123456789012',
+      emergency_number: '9123456789',
+      driving_license: null,
+    });
+    await waitFor(() => {
+      expect(queryByTestId('admin-staff-form-sheet')).toBeNull();
+    });
+  });
 });

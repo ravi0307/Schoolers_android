@@ -84,6 +84,17 @@ describe('staff normalization and display helpers', () => {
       normalizeStaffPerson(makeStaff({role: 'Bus Pilot'})).role_category,
     ).toBe('Pilot');
 
+    const seniorTeacher = normalizeStaffPerson(
+      makeStaff({role: 'Senior Teacher'}),
+    );
+    expect(seniorTeacher.role_category).toBe('Teacher');
+    expect(seniorTeacher.role_title).toBe('Senior Teacher');
+    expect(seniorTeacher.custom_role_title).toBe('Senior Teacher');
+
+    const busPilot = normalizeStaffPerson(makeStaff({role: 'Bus Pilot'}));
+    expect(busPilot.role_category).toBe('Pilot');
+    expect(busPilot.custom_role_title).toBe('Bus Pilot');
+
     const subAdmin = normalizeStaffPerson(
       makeStaff({role: 'sub admin', role_title: 'Sub-Admin'}),
     );
@@ -243,6 +254,57 @@ describe('staff draft, validation and payload helpers', () => {
       aadhaarNumber: '444455556666',
       emergencyContact: '9333333333',
     });
+  });
+
+  it('rejects Sub-Admin variants as custom other-staff titles', () => {
+    const validOtherStaff = {
+      ...EMPTY_STAFF_DRAFT,
+      name: 'Aanya',
+      roleCategory: 'Other staff',
+      phone: '9876543210',
+      email: 'aanya@example.com',
+      dateOfBirth: '1990-01-01',
+      maritalStatus: 'Single',
+      gender: 'Female',
+      aadhaarNumber: '1234 5678 9012',
+      presentAddress: 'A',
+      permanentAddress: 'B',
+      emergencyContact: '9123456789',
+    };
+    for (const title of ['Sub-Admin', 'Sub Admin', ' sub-admin ']) {
+      expect(
+        validateStaffDraft({...validOtherStaff, customRoleTitle: title}),
+      ).toEqual({
+        customRoleTitle:
+          'Use the Sub-Admin role option instead of a custom title',
+      });
+    }
+    expect(
+      validateStaffDraft({...validOtherStaff, customRoleTitle: 'Admin Assistant'}),
+    ).toEqual({});
+  });
+
+  it('preserves custom titles containing Teacher or Pilot in edit drafts and payloads', () => {
+    for (const [role, customTitle] of [
+      ['Senior Teacher', 'Senior Teacher'],
+      ['Bus Pilot', 'Bus Pilot'],
+    ] as const) {
+      const staff = makeStaff({role, role_title: null, driving_license: null});
+      const draft = staffToDraft(staff);
+      expect(draft.roleCategory).toBe('Other staff');
+      expect(draft.customRoleTitle).toBe(customTitle);
+      expect(buildStaffPayload(draft).role).toBe(customTitle);
+      expect(buildStaffPayload(draft).driving_license).toBeNull();
+      expect(isStaffDraftDirty(staff, draft)).toBe(false);
+      expect(validateStaffDraft(draft)).toEqual({});
+      const phoneDraft = {...draft, phone: '9876543211'};
+      expect(isStaffDraftDirty(staff, phoneDraft)).toBe(true);
+      expect(buildStaffPayload(phoneDraft)).toMatchObject({
+        role: customTitle,
+        phone: '9876543211',
+        driving_license: null,
+      });
+    }
   });
 
   it('applies the web validation messages to empty and conditional fields', () => {
@@ -504,8 +566,23 @@ describe('staff list, attendance and date helpers', () => {
       ),
     ).toEqual([1, 3]);
     expect(
-      filterStaff(staff, {search: '', role: '', attendance: 'Not Marked'}, statuses),
-    ).toEqual([]);
+      filterStaff(
+        staff,
+        {search: '', role: '', attendance: 'Not Marked'},
+        statuses,
+        {1: 'Present', 2: 'Absent'},
+      ).map(s => s.staff_id),
+    ).toEqual([3]);
+    expect(
+      filterStaff(staff, {search: 'STAFF003', role: '', attendance: ''}, statuses).map(
+        s => s.staff_id,
+      ),
+    ).toEqual([3]);
+    expect(
+      filterStaff(staff, {search: 'staff001', role: '', attendance: ''}, statuses).map(
+        s => s.staff_id,
+      ),
+    ).toEqual([1]);
   });
 
   it('summarizes only recorded attendance and keeps total roster count', () => {

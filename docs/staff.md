@@ -64,8 +64,10 @@ The screen mirrors the web UI rules:
 - Header **Staff Directory** with count badge (`N staff`), subtitle, applied
   date (e.g. `Wed, Dec 30, 2026`) and **Add Staff**.
 - Four summary cards derived from *recorded* attendance only: Total Staff,
-  Present, Absent and Not Marked. Staff with no recorded row default to
-  `Present` for display/filtering but are counted under Not Marked.
+  Present, Absent and Not Marked, scoped to the current staff directory (removed
+  staff no longer affect counts). Staff with no recorded row default to
+  `Present` for display and the Present filter, are counted under Not Marked,
+  and match the Not Marked filter.
 - Filters card:
   - Search (name, email or `STAFF###` id), Role (categories plus custom titles
     for Other staff), Attendance Status (`Present` / `Absent`) and Attendance
@@ -80,7 +82,10 @@ The screen mirrors the web UI rules:
   **Present** / **Absent** toggles, contact details and **View** / **Edit** /
   **Remove** actions (RBAC gated).
 - Quick attendance toggles are optimistic with rollback on failure and an
-  error notice (`Attendance marked as Present|Absent` on success).
+  error notice (`Attendance marked as Present|Absent` on success). Display
+  status and saved attendance maps are keyed by applied date, so a pending save
+  from one date cannot overwrite or roll back another date's status; the
+  previous date's map is not shown while a newly applied date loads.
 - **Mark All Present** is disabled when nobody is absent or unmarked, asks for
   confirmation (`Mark all N staff members as Present for <date>? This cannot be
   undone.`), sends one bulk mark for the whole roster, shows inline dialog
@@ -123,7 +128,9 @@ normalized), Present address, Permanent address, Emergency contact.
 
 **Validation (`validateStaffDraft`)** mirrors the web messages:
 - `Full name is required`, `Select a role`, `Staff title is required`,
-  `Driving license number is required`, `Phone number is required` /
+  `Use the Sub-Admin role option instead of a custom title` (for Other staff
+  titles whose letters-only lowercase form is `subadmin`, e.g. `Sub-Admin` or
+  `Sub Admin`), `Driving license number is required`, `Phone number is required` /
   `Phone must have 10 to 15 digits`, `Email ID is required` /
   `Enter a valid email address`, `Date of birth is required` /
   `Date of birth cannot be in the future`, `Joining date cannot be in the
@@ -137,7 +144,11 @@ normalized), Present address, Permanent address, Emergency contact.
 `role` is the custom title for Other staff, the category otherwise; role change
 away from Other staff clears the custom title; `driving_license` is sent only
 for Pilot (otherwise `null`); empty joining date becomes `null`; Aadhaar is
-normalized.
+normalized. Stored custom titles that contain `Teacher` or `Pilot` (e.g.
+`Senior Teacher`, `Bus Pilot`) keep their display/filter category in the
+directory but open in the edit form as Other staff with the original custom
+title preserved, so routine edits keep the stored `role` and do not require a
+driving license.
 
 **Dismissal guards:**
 - Cancel closes the form directly.
@@ -166,25 +177,28 @@ normalized.
 
 ## Tests
 
-- `tests/features/staffUtils.test.ts` — 14 utility tests covering role
+- `tests/features/staffUtils.test.ts` — 16 utility tests covering role
   category/custom-title normalization and legacy field fallbacks, id/label/
   tone/employment helpers, Sub-Admin RBAC helpers and role options, draft
-  conversion, validation messages (including conditional Staff title, Driving
-  License and joining-date rules), trimmed payload construction, dirty
-  detection, role filter options, filtering, recorded-only summaries, 30-day
-  history summary/sort and date formatting.
-- `tests/features/AdminStaffScreen.test.tsx` — 23 screen tests covering
+  conversion, custom-title preservation for edit drafts and payloads,
+  validation messages (including conditional Staff title, Sub-Admin custom
+  title rejection, Driving License and joining-date rules), trimmed payload
+  construction, dirty detection, role filter options, filtering (including
+  `STAFF###` search and recorded Not Marked matching), recorded-only summaries,
+  30-day history summary/sort and date formatting.
+- `tests/features/AdminStaffScreen.test.tsx` — 27 screen tests covering
   loading, error + retry, empty state + summaries, normalized cards + recorded
-  attendance summaries, optimistic quick attendance with failure rollback,
-  day-attendance error banner, filter apply/clear (search, role, status,
-  date), local pagination and page size, required/conditional form validation,
-  create with trimmed payload + cache invalidation, create API error banner,
-  dirty discard confirmation, save-pending dismissal guard, edit payload, edit
-  from details + discard, Profile/Attendance/Documents tabs with history
-  loading and error states, attendance marking from the details sheet with
-  history refresh, remove confirmation + inline failure, Mark All Present
-  disabled/confirmation/error/success, and Sub-Admin vs admin RBAC visibility
-  and role-option parity.
+  attendance summaries, optimistic quick attendance with failure rollback and
+  date-keyed stale failure isolation, day-attendance error banner, filter
+  apply/clear (search, role, status, date, `STAFF###` and Not Marked), local
+  pagination and page size, required/conditional form validation, create with
+  trimmed payload + cache invalidation, create API error banner, dirty discard
+  confirmation, save-pending dismissal guard, edit payload, custom-title edit
+  preservation, edit from details + discard, Profile/Attendance/Documents tabs
+  with history loading and error states, attendance marking from the details
+  sheet with history refresh, remove confirmation + inline failure and roster-
+  scoped summary refresh, Mark All Present disabled/confirmation/error/success,
+  and Sub-Admin vs admin RBAC visibility and role-option parity.
 - `tests/core/portalRegistry.test.ts` — updated for the admin / sub-admin
   Staff portal entry and `AdminStaff` stack screen.
 
@@ -198,5 +212,5 @@ npx jest --no-coverage --forceExit --maxWorkers=4
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **35 suites / 490 tests**, `tsc --noEmit` clean, ESLint 0 errors /
+Full suite: **35 suites / 496 tests**, `tsc --noEmit` clean, ESLint 0 errors /
 0 warnings.

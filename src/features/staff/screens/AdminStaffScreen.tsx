@@ -4,7 +4,7 @@
  * Mirrors the web `AdminStaff.jsx` page.
  */
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Pressable,
   ScrollView,
@@ -82,8 +82,14 @@ interface Notice {
   message: string;
 }
 
+interface DayAttendanceState {
+  statuses: Record<number, string>;
+  saved: Record<number, string>;
+}
+
 const EMPTY_STAFF: NormalizedStaff[] = [];
 const EMPTY_ATTENDANCE: StaffAttendanceRecord[] = [];
+const EMPTY_DAY_ATTENDANCE: DayAttendanceState = {statuses: {}, saved: {}};
 
 export function AdminStaffScreen(): React.JSX.Element {
   const {colors, spacing, typography, radii} = useTheme();
@@ -104,9 +110,17 @@ export function AdminStaffScreen(): React.JSX.Element {
   const [pageSize, setPageSize] = useState(DEFAULT_STAFF_PAGE_SIZE);
   const [page, setPage] = useState(1);
 
-  const [statuses, setStatuses] = useState<Record<number, string>>({});
-  const [saved, setSaved] = useState<Record<number, string>>({});
-  const [savingId, setSavingId] = useState<number | null>(null);
+  const [attendanceDays, setAttendanceDays] = useState<
+    Record<string, DayAttendanceState>
+  >({});
+  const [savingByDate, setSavingByDate] = useState<Record<string, number>>({});
+  const appliedDateRef = useRef(applied.date);
+  appliedDateRef.current = applied.date;
+  const activeAttendance =
+    attendanceDays[applied.date] ?? EMPTY_DAY_ATTENDANCE;
+  const statuses = activeAttendance.statuses;
+  const saved = activeAttendance.saved;
+  const savingId = savingByDate[applied.date] ?? null;
   const [markingAll, setMarkingAll] = useState(false);
   const [markAllOpen, setMarkAllOpen] = useState(false);
   const [markAllError, setMarkAllError] = useState<string | null>(null);
@@ -128,10 +142,13 @@ export function AdminStaffScreen(): React.JSX.Element {
 
   useEffect(() => {
     if (dayAttendanceQuery.isLoading) return;
+    const date = applied.date;
     const rows = dayAttendanceQuery.data ?? [];
     const seeded: Record<number, string> = {};
     const recorded: Record<number, string> = {};
+    const roster = new Set(allStaff.map(person => staffIdOf(person)));
     rows.forEach(row => {
+      if (!roster.has(row.staff_id)) return;
       seeded[row.staff_id] = row.status;
       recorded[row.staff_id] = row.status;
     });
@@ -139,9 +156,16 @@ export function AdminStaffScreen(): React.JSX.Element {
       const id = staffIdOf(person);
       if (!seeded[id]) seeded[id] = 'Present';
     });
-    setStatuses(seeded);
-    setSaved(recorded);
-  }, [dayAttendanceQuery.data, dayAttendanceQuery.isLoading, allStaff]);
+    setAttendanceDays(current => ({
+      ...current,
+      [date]: {statuses: seeded, saved: recorded},
+    }));
+  }, [
+    applied.date,
+    dayAttendanceQuery.data,
+    dayAttendanceQuery.isLoading,
+    allStaff,
+  ]);
 
   const totalStaff = allStaff.length;
   const summary = useMemo(
@@ -193,8 +217,16 @@ export function AdminStaffScreen(): React.JSX.Element {
           attendance: applied.attendance,
         },
         statuses,
+        saved,
       ),
-    [allStaff, applied.search, applied.role, applied.attendance, statuses],
+    [
+      allStaff,
+      applied.search,
+      applied.role,
+      applied.attendance,
+      statuses,
+      saved,
+    ],
   );
 
   const totalPages = Math.max(1, Math.ceil(filteredStaff.length / pageSize));
@@ -247,14 +279,24 @@ export function AdminStaffScreen(): React.JSX.Element {
     status: 'Present' | 'Absent',
     staffId: number,
   ) => {
-    if (!staffId || savingId !== null) return;
+    const originDate = applied.date;
+    if (!staffId || savingByDate[originDate] != null) return;
     const previous = statuses[staffId];
-    setStatuses(current => ({...current, [staffId]: status}));
-    setSavingId(staffId);
+    setAttendanceDays(current => {
+      const day = current[originDate] ?? EMPTY_DAY_ATTENDANCE;
+      return {
+        ...current,
+        [originDate]: {
+          ...day,
+          statuses: {...day.statuses, [staffId]: status},
+        },
+      };
+    });
+    setSavingByDate(current => ({...current, [originDate]: staffId}));
     setNotice(null);
     try {
       await markAttendanceMutation.mutateAsync({
-        date: applied.date,
+        date: originDate,
         entries: [
           {
             staff_id: staffId,
@@ -265,24 +307,47 @@ export function AdminStaffScreen(): React.JSX.Element {
           },
         ],
       });
-      setSaved(current => ({...current, [staffId]: status}));
-      setNotice({
-        tone: 'success',
-        message: `Attendance marked as ${status}`,
+      setAttendanceDays(current => {
+        const day = current[originDate] ?? EMPTY_DAY_ATTENDANCE;
+        return {
+          ...current,
+          [originDate]: {
+            ...day,
+            statuses: {...day.statuses, [staffId]: status},
+            saved: {...day.saved, [staffId]: status},
+          },
+        };
       });
+      if (appliedDateRef.current === originDate) {
+        setNotice({
+          tone: 'success',
+          message: `Attendance marked as ${status}`,
+        });
+      }
     } catch (error) {
-      setStatuses(current => {
-        const next = {...current};
+      setAttendanceDays(current => {
+        const day = current[originDate] ?? EMPTY_DAY_ATTENDANCE;
+        const nextStatuses = {...day.statuses};
         if (previous === undefined) {
-          delete next[staffId];
+          delete nextStatuses[staffId];
         } else {
-          next[staffId] = previous;
+          nextStatuses[staffId] = previous;
         }
+        return {
+          ...current,
+          [originDate]: {...day, statuses: nextStatuses},
+        };
+      });
+      if (appliedDateRef.current === originDate) {
+        setNotice({tone: 'error', message: apiErrorMessage(error)});
+      }
+    } finally {
+      setSavingByDate(current => {
+        if (current[originDate] !== staffId) return current;
+        const next = {...current};
+        delete next[originDate];
         return next;
       });
-      setNotice({tone: 'error', message: apiErrorMessage(error)});
-    } finally {
-      setSavingId(null);
     }
   };
 
@@ -294,6 +359,7 @@ export function AdminStaffScreen(): React.JSX.Element {
 
   const handleMarkAllPresent = async () => {
     if (!allStaff.length || markingAll) return;
+    const originDate = applied.date;
     setMarkingAll(true);
     setMarkAllError(null);
     setNotice(null);
@@ -310,18 +376,31 @@ export function AdminStaffScreen(): React.JSX.Element {
     });
     try {
       await markAttendanceMutation.mutateAsync({
-        date: applied.date,
+        date: originDate,
         entries,
       });
-      setStatuses(current => ({...current, ...presentMap}));
-      setSaved(current => ({...current, ...presentMap}));
-      setMarkAllOpen(false);
-      setNotice({
-        tone: 'success',
-        message: `Attendance saved — ${entries.length} marked present`,
+      setAttendanceDays(current => {
+        const day = current[originDate] ?? EMPTY_DAY_ATTENDANCE;
+        return {
+          ...current,
+          [originDate]: {
+            ...day,
+            statuses: {...day.statuses, ...presentMap},
+            saved: {...day.saved, ...presentMap},
+          },
+        };
       });
+      if (appliedDateRef.current === originDate) {
+        setMarkAllOpen(false);
+        setNotice({
+          tone: 'success',
+          message: `Attendance saved — ${entries.length} marked present`,
+        });
+      }
     } catch (error) {
-      setMarkAllError(apiErrorMessage(error));
+      if (appliedDateRef.current === originDate) {
+        setMarkAllError(apiErrorMessage(error));
+      }
     } finally {
       setMarkingAll(false);
     }

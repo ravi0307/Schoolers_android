@@ -109,14 +109,22 @@ export function normalizeStaffPerson(person: StaffRead): NormalizedStaff {
       ? 'Pilot'
       : 'Other staff';
 
+  const canonicalRoleTitle =
+    roleCategory === 'Sub-Admin' ? 'subadmin' : roleCategory.toLowerCase();
+  const storedRoleKey =
+    roleCategory === 'Sub-Admin'
+      ? compactRole
+      : storedRole.trim().toLowerCase();
+  const hasCustomTitle =
+    Boolean(storedRole) &&
+    storedRole !== 'Other staff' &&
+    storedRoleKey !== canonicalRoleTitle;
+
   return {
     ...person,
     role_title: storedRole || 'Other staff',
     role_category: roleCategory,
-    custom_role_title:
-      roleCategory === 'Other staff' && storedRole !== 'Other staff'
-        ? storedRole
-        : '',
+    custom_role_title: hasCustomTitle ? storedRole : '',
     email: getPersonValue(person, ['email', 'email_id']),
     date_of_birth: getPersonValue(person, ['date_of_birth', 'dob']),
     date_of_joining: getPersonValue(person, [
@@ -230,9 +238,15 @@ export function staffRoleFormOptions(
 /** Build the editable draft for an existing staff member (web startEdit). */
 export function staffToDraft(person: StaffRead): StaffDraft {
   const normalized = normalizeStaffPerson(person);
+  const hasCustomTitle = Boolean(normalized.custom_role_title);
   return {
     name: person.name || '',
-    roleCategory: normalized.role_category,
+    // Custom titles (including titles containing "teacher"/"pilot") are
+    // preserved as Other staff drafts so routine edits do not rewrite the
+    // stored role or introduce role-specific requirements.
+    roleCategory: hasCustomTitle
+      ? 'Other staff'
+      : normalized.role_category,
     customRoleTitle: normalized.custom_role_title,
     drivingLicense: normalized.driving_license || '',
     phone: person.phone || '',
@@ -261,6 +275,12 @@ export function validateStaffDraft(draft: StaffDraft): StaffDraftErrors {
   }
   if (draft.roleCategory === 'Other staff' && !draft.customRoleTitle.trim()) {
     errors.customRoleTitle = 'Staff title is required';
+  } else if (
+    draft.roleCategory === 'Other staff' &&
+    draft.customRoleTitle.replace(/[^a-z]/gi, '').toLowerCase() === 'subadmin'
+  ) {
+    errors.customRoleTitle =
+      'Use the Sub-Admin role option instead of a custom title';
   }
   if (draft.roleCategory === 'Pilot' && !draft.drivingLicense.trim()) {
     errors.drivingLicense = 'Driving license number is required';
@@ -374,6 +394,7 @@ export function filterStaff(
   staff: NormalizedStaff[],
   filters: Pick<StaffFilters, 'search' | 'role' | 'attendance'>,
   statuses: Record<number, string>,
+  saved?: Record<number, string>,
 ): NormalizedStaff[] {
   const query = filters.search.toLowerCase();
   return staff.filter(person => {
@@ -382,7 +403,7 @@ export function filterStaff(
       !query ||
       `${person.name || ''} ${person.role_title || ''} ${
         person.email || ''
-      } ${id}`
+      } ${id} ${staffIdLabel(id)}`
         .toLowerCase()
         .includes(query);
     const matchesRole =
@@ -390,8 +411,12 @@ export function filterStaff(
       person.role_category === filters.role ||
       person.role_title === filters.role;
     const status = statuses[id] || 'Present';
+    const isRecorded = saved ? saved[id] !== undefined : statuses[id] !== undefined;
     const matchesAttendance =
-      !filters.attendance || status === filters.attendance;
+      !filters.attendance ||
+      (filters.attendance === 'Not Marked'
+        ? !isRecorded || status === 'Not Marked'
+        : status === filters.attendance);
     return matchesSearch && matchesRole && matchesAttendance;
   });
 }
