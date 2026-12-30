@@ -101,8 +101,8 @@ describe('role-based portal registry', () => {
       parent: ['attendance', 'timetable', 'leave', 'announcements', 'notifications', 'profile'],
       teacher: ['attendance', 'timetable', 'notifications', 'profile'],
       staff: ['profile'],
-      admin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'students', 'leave', 'profile'],
-      subadmin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'students', 'leave', 'profile'],
+      admin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'students', 'staff', 'leave', 'profile'],
+      subadmin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'students', 'staff', 'leave', 'profile'],
       pilot: ['profile'],
       master: ['profile'],
       submaster: ['profile'],
@@ -151,6 +151,8 @@ describe('role-based portal registry', () => {
     expect(moduleFor('admin', 'holidays')?.screen).toBe('AdminHolidays');
     expect(moduleFor('admin', 'subjects')?.screen).toBe('AdminSubjects');
     expect(moduleFor('admin', 'students')?.screen).toBe('AdminStudents');
+    expect(moduleFor('admin', 'staff')?.screen).toBe('AdminStaff');
+    expect(moduleFor('subadmin', 'staff')?.screen).toBe('AdminStaff');
     expect(moduleFor('admin', 'leave')?.screen).toBe('AdminLeave');
     expect(moduleFor('teacher', 'students')?.status).toBe('planned');
     expect(moduleFor('parent', 'notification-preferences')?.status).toBe(

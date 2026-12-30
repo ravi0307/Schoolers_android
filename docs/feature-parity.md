@@ -6,10 +6,11 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 10A (admin Students module). Module detail:
+**Last updated:** end of Phase 10B (admin Staff module). Module detail:
 `docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
 `docs/leave.md` (Phases 6–7) and `docs/timetable.md` (Phase 8).
-`docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A).
+`docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A) and
+`docs/staff.md` (Phase 10B).
 
 ## Foundation status
 
@@ -61,7 +62,13 @@ sub-admin: directory with search/class/status/gender/attendance-date filters,
 summary cards, local sort and pagination, details drawer (overview, parent,
 documents, academic), and create/edit forms with discard and save-pending
 guards. Photo/document uploads are deferred with an informational notice; see
-`docs/students.md`.
+`docs/students.md`. Phase 10B adds Admin Staff management for admin /
+sub-admin: directory with search/role/attendance-status/date filters, recorded
+attendance summary cards, local pagination, quick Present/Absent toggles,
+Mark All Present, details sheet (profile, last-30-day attendance history,
+documents empty state), add/edit/remove forms with validation and discard /
+save-pending guards, and Sub-Admin RBAC visibility parity; see
+`docs/staff.md`.
 
 ## Parent portal (home: Home)
 
@@ -120,7 +127,7 @@ guards. Photo/document uploads are deferred with an informational notice; see
 | Gallery (`gallery`) | `/admin/gallery` | — | planned |
 | Broadcast (`broadcast`) | `/admin/broadcast` | — | planned |
 | Students (`students`) | `/admin/students` | — | implemented (Phase 10A) |
-| Staff (`staff`) | `/admin/staff` | — | planned |
+| Staff (`staff`) | `/admin/staff` | — | implemented (Phase 10B) |
 | Routes (`routes`) | `/admin/routes` | `route_enabled` | planned |
 | Vehicle Monitoring (`vehicle-monitoring`) | `/admin/vehicle-monitoring` | `route_enabled` | planned |
 | Trip History (`trips`) | `/admin/trips` | `route_enabled` | planned |
