@@ -427,7 +427,7 @@ export function filterAdminNotifications(
       if (query && !haystack.includes(query)) {
         return false;
       }
-      if (filters.category && record.type !== filters.category) {
+      if (filters.category && adminNotificationCategory(record) !== filters.category) {
         return false;
       }
       if (

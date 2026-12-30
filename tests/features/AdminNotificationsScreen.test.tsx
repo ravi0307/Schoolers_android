@@ -357,6 +357,12 @@ describe('AdminNotificationsScreen', () => {
     await waitFor(() => {
       expect(getByTestId('admin-notifications-card-3')).toBeTruthy();
     });
+    const list = within(getByTestId('admin-notifications-list'));
+    expect(list.getAllByTestId(/^admin-notifications-card-\d+$/).map(n => n.props.testID)).toEqual([
+      'admin-notifications-card-3',
+      'admin-notifications-card-2',
+      'admin-notifications-card-1',
+    ]);
   });
 
   it('paginates locally at ten notifications per page', async () => {
@@ -408,11 +414,16 @@ describe('AdminNotificationsScreen', () => {
     expect(getByTestId('admin-notifications-card-5')).toBeTruthy();
   });
 
-  it('marks all as read successfully', async () => {
-    listNotificationsSpy.mockResolvedValue([
-      makeNotification({notification_id: 1, status: 'Unread'}),
-      makeNotification({notification_id: 2, status: 'Unread'}),
-    ]);
+  it('marks all as read successfully and refreshes the displayed read state', async () => {
+    listNotificationsSpy
+      .mockResolvedValueOnce([
+        makeNotification({notification_id: 1, status: 'Unread'}),
+        makeNotification({notification_id: 2, status: 'Unread'}),
+      ])
+      .mockResolvedValue([
+        makeNotification({notification_id: 1, status: 'Read'}),
+        makeNotification({notification_id: 2, status: 'Read'}),
+      ]);
     markReadSpy.mockImplementation(async (id: number) =>
       makeNotification({notification_id: id, status: 'Read'}),
     );
@@ -427,7 +438,17 @@ describe('AdminNotificationsScreen', () => {
       within(notice).getByText('Marked 2 notifications as read'),
     ).toBeTruthy();
     expect(markReadSpy).toHaveBeenCalledTimes(2);
-    expect(listNotificationsSpy).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(listNotificationsSpy).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('admin-notifications-card-1-status')).toBeTruthy();
+    });
+    expect(
+      within(screen.getByTestId('admin-notifications-summary-unread')).getAllByText(
+        '0',
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it('shows partial failure message when some mark-all reads fail', async () => {
