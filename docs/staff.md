@@ -198,5 +198,5 @@ npx jest --no-coverage --forceExit --maxWorkers=4
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **35 suites / 485 tests**, `tsc --noEmit` clean, ESLint 0 errors /
+Full suite: **35 suites / 490 tests**, `tsc --noEmit` clean, ESLint 0 errors /
 0 warnings.
