@@ -1,5 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {attendanceKeys} from '@/features/attendance/hooks';
+import {studentsKeys} from '@/features/students/keys';
 import {timetableKeys} from '@/features/timetable/hooks';
 import * as api from './api';
 import type {
@@ -30,12 +31,14 @@ export const academicsKeys = {
 type AcademicsQueryClient = ReturnType<typeof useQueryClient>;
 
 /** Invalidate every cache that reads the classes list (timetable, attendance,
- *  student pages, and the class offerings attached to a class). */
+ *  student directory and academic student pages, and the class offerings
+ *  attached to a class). */
 function invalidateClassConsumers(queryClient: AcademicsQueryClient): void {
   void queryClient.invalidateQueries({queryKey: academicsKeys.classes()});
   void queryClient.invalidateQueries({queryKey: timetableKeys.classes()});
   void queryClient.invalidateQueries({queryKey: attendanceKeys.classes()});
   void queryClient.invalidateQueries({queryKey: academicsKeys.students()});
+  void queryClient.invalidateQueries({queryKey: studentsKeys.directory()});
 }
 
 /** Invalidate every cache that reads the subject catalog, including the
