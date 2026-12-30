@@ -35,6 +35,9 @@ FastAPI backend.
 - **Phase 10B** — admin Staff management (directory, daily staff attendance,
   summaries, filters, details, add/edit/remove forms, Sub-Admin RBAC parity):
   **complete**. See `docs/staff.md`.
+- **Phase 11** — admin Broadcast (summary cards, filters with date-range
+  validation, Posted/Received tabs, local pagination, details sheet and
+  create/edit/delete flows): **complete**. See `docs/broadcast.md`.
 - **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
   pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
@@ -81,6 +84,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/academics.md` — Phase 9 admin academics setup (classes, subjects, holidays)
 - `docs/students.md` — Phase 10A admin Students management
 - `docs/staff.md` — Phase 10B admin Staff management
+- `docs/broadcast.md` — Phase 11 admin Broadcast management
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

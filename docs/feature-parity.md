@@ -6,11 +6,11 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 10B (admin Staff module). Module detail:
+**Last updated:** end of Phase 11 (admin Broadcast module). Module detail:
 `docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
-`docs/leave.md` (Phases 6–7) and `docs/timetable.md` (Phase 8).
-`docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A) and
-`docs/staff.md` (Phase 10B).
+`docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
+`docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
+`docs/staff.md` (Phase 10B) and `docs/broadcast.md` (Phase 11).
 
 ## Foundation status
 
@@ -68,7 +68,12 @@ attendance summary cards, local pagination, quick Present/Absent toggles,
 Mark All Present, details sheet (profile, last-30-day attendance history,
 documents empty state), add/edit/remove forms with validation and discard /
 save-pending guards, and Sub-Admin RBAC visibility parity; see
-`docs/staff.md`.
+`docs/staff.md`. Phase 11 adds Admin Broadcast management for admin /
+sub-admin: role-scoped audience picker, summary cards, search/audience/
+direction/date/sort filters with date-range validation, Posted/Received tabs,
+local pagination (10 per page), details sheet, and create/edit/delete flows
+with discard and save-pending guards; rich-text messages are flattened to
+plain text and attachments are deferred; see `docs/broadcast.md`.
 
 ## Parent portal (home: Home)
 
@@ -125,7 +130,7 @@ save-pending guards, and Sub-Admin RBAC visibility parity; see
 | Holidays (`holidays`) | `/admin/holidays` | — | implemented (Phase 9A) |
 | Subjects (`subjects`) | `/admin/subjects` | — | implemented (Phase 9A) |
 | Gallery (`gallery`) | `/admin/gallery` | — | planned |
-| Broadcast (`broadcast`) | `/admin/broadcast` | — | planned |
+| Broadcast (`broadcast`) | `/admin/broadcast` | — | implemented (Phase 11) |
 | Students (`students`) | `/admin/students` | — | implemented (Phase 10A) |
 | Staff (`staff`) | `/admin/staff` | — | implemented (Phase 10B) |
 | Routes (`routes`) | `/admin/routes` | `route_enabled` | planned |
