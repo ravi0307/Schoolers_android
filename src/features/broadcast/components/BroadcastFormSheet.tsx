@@ -119,6 +119,9 @@ export function BroadcastFormSheet({
 
     setErrors({});
     setFormError(null);
+    if (isEdit && !dirty) {
+      return;
+    }
     savingRef.current = true;
     try {
       if (isEdit && broadcast) {

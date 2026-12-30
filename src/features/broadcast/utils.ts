@@ -298,7 +298,7 @@ export function validateBroadcastDraft(
   options: {editing: boolean},
 ): BroadcastDraftErrors {
   const errors: BroadcastDraftErrors = {};
-  if (!richTextToPlainText(draft.message).trim()) {
+  if (!draft.message.trim()) {
     errors.message = 'Enter a message';
   }
   if (!options.editing) {
