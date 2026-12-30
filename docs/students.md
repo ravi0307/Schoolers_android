@@ -166,13 +166,14 @@ when editing.
 
 ## Tests
 
-- `tests/features/studentUtils.test.ts` — 13 utility tests covering phone,
+- `tests/features/studentUtils.test.ts` — 15 utility tests covering phone,
   email, Aadhaar and future-date validation, add-form error messages,
   edit-only Aadhaar validation for legacy values, new-student dirty detection,
   create payload construction and normalization, changed-field PATCH payloads,
-  optional field clearing, status/gender filtering, local sorting and label /
+  optional field clearing, trimmed optional text on create/edit with untouched
+  legacy spacing preserved, status/gender filtering, local sorting and label /
   tone / date / document-name formatting.
-- `tests/features/AdminStudentsScreen.test.tsx` — 15 screen tests covering
+- `tests/features/AdminStudentsScreen.test.tsx` — 18 screen tests covering
   loading, error + retry, empty state + summaries, summary cards + cards +
   all four details tabs, server-side search/class filter apply + clear,
   client-side status filtering, local pagination and page-size change,
@@ -180,7 +181,10 @@ when editing.
   invalidation, validation + API error banner in the add form, discard
   confirmation for a dirty add form, save-pending dismissal guard, edit PATCH
   with only changed fields (including legacy Aadhaar untouched), edit-from-view
-  + discard confirmation, and summary fallback when the summary request fails.
+  + discard confirmation, summary fallback when the summary request fails,
+  summary cards remaining in the loading state until the summary settles,
+  class-list error + retry and Refresh refetching classes, and filtered-empty
+  vs empty-school empty-state selection.
 - `tests/core/portalRegistry.test.ts` — updated for the admin / sub-admin
   Students portal entry and `AdminStudents` stack screen.
 
