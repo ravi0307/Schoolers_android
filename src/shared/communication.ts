@@ -22,6 +22,15 @@ export const COMMUNICATION_CATEGORY_LABELS: Record<string, string> = {
   marks: 'Marks',
 };
 
+export const CHANNEL_LABELS: Record<string, string> = {
+  in_app: 'In-App',
+  email: 'Email',
+  sms: 'SMS',
+  push: 'Push',
+};
+
+export const CHANNEL_ORDER = ['in_app', 'email', 'sms', 'push'] as const;
+
 /** Query parameter bag accepted by the communication list endpoints. */
 export type QueryParams = Record<string, string | number | boolean>;
 
@@ -30,6 +39,13 @@ export function categoryLabel(value?: string | null): string {
     return 'General';
   }
   return COMMUNICATION_CATEGORY_LABELS[value] ?? titleCase(value);
+}
+
+export function channelLabel(value?: string | null): string {
+  if (!value) {
+    return 'Channel';
+  }
+  return CHANNEL_LABELS[value] ?? titleCase(value);
 }
 
 /** Global badge tones: urgent is red, important is blue, normal is muted. */

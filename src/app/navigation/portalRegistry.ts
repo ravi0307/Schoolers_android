@@ -64,7 +64,7 @@ const PORTALS: Record<PortalKey, PortalDefinition> = {
       {key: 'communication', label: 'Communication', webRoute: '/parent/communication', status: 'planned'},
       {key: 'announcements', label: 'Announcements', webRoute: '/parent/announcements', status: 'implemented', screen: 'Announcements'},
       {key: 'notifications', label: 'Notifications', webRoute: '/parent/notifications', status: 'implemented', screen: 'Notifications'},
-      {key: 'notification-preferences', label: 'Notification Preferences', webRoute: '/parent/notification-preferences', status: 'planned'},
+      {key: 'notification-preferences', label: 'Notification Preferences', webRoute: '/parent/notification-preferences', status: 'implemented', screen: 'ParentNotificationPreferences'},
       {key: 'profile', label: 'My Profile', webRoute: '/parent/profile', status: 'implemented', screen: 'Profile'},
     ],
   },

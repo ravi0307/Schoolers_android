@@ -1,4 +1,5 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {getSessionVersion} from '@/core/auth/session';
 import type {QueryParams} from '@/shared/communication';
 import * as notificationsApi from './api';
 import type {
@@ -7,6 +8,8 @@ import type {
   MarkAllReadResponse,
   ParentNotificationListResponse,
   ParentNotificationRecord,
+  PreferenceUpdate,
+  PreferencesResponse,
   TeacherNotificationListResponse,
   TeacherNotificationRecord,
   UnreadCountResponse,
@@ -15,6 +18,8 @@ import type {
 export const PARENT_NOTIFICATIONS_QUERY_KEY = 'parent-notifications';
 export const TEACHER_NOTIFICATIONS_QUERY_KEY = 'teacher-notifications';
 export const ADMIN_NOTIFICATIONS_QUERY_KEY = 'admin-notifications';
+export const PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY =
+  'parent-notification-preferences';
 
 export interface MarkNotificationVariables {
   id: number;
@@ -83,6 +88,55 @@ export function useMarkAllParentNotificationsRead() {
       void queryClient.invalidateQueries({
         queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
       });
+    },
+  });
+}
+
+export function useParentNotificationPreferences() {
+  return useQuery<PreferencesResponse>({
+    queryKey: [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+    queryFn: () => notificationsApi.getParentNotificationPreferences(),
+  });
+}
+
+interface PreferenceMutationContext {
+  sessionVersion: number;
+}
+
+export function useUpdateParentNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation<
+    PreferencesResponse,
+    unknown,
+    PreferenceUpdate[],
+    PreferenceMutationContext
+  >({
+    mutationFn: preferences =>
+      notificationsApi.updateParentNotificationPreferences(preferences),
+    onMutate: () => ({sessionVersion: getSessionVersion()}),
+    onSuccess: async (updated, _preferences, context) => {
+      // A response from a previous session must never repopulate the shared
+      // cache after sign-out or after another parent signs in.
+      if (!context || getSessionVersion() !== context.sessionVersion) {
+        return;
+      }
+      // Cancel any outstanding preferences GET so an older snapshot cannot
+      // replace this save response in the cache.
+      await queryClient.cancelQueries({
+        queryKey: [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+      });
+      if (getSessionVersion() !== context.sessionVersion) {
+        return;
+      }
+      // Preserve channel availability metadata if a save response only
+      // includes preferences, so a follow-up render never loses the notice.
+      queryClient.setQueryData<PreferencesResponse>(
+        [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+        current => ({
+          channels: updated.channels ?? current?.channels ?? {},
+          preferences: updated.preferences ?? current?.preferences ?? [],
+        }),
+      );
     },
   });
 }
