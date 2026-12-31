@@ -46,6 +46,10 @@ FastAPI backend.
   summary, category × channel delivery matrix with mandatory In-App and
   unavailable-channel locks, discard/save/reset flows): **complete**. See
   `docs/parent-notification-preferences.md`.
+- **Phase 14** — parent Communication Overview (child-scoped summary cards,
+  server-filtered feed tabs/search, upcoming events, important notices,
+  delivery-channel status and mark-all-read): **complete**. See
+  `docs/parent-communication.md`.
 - **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
   pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
@@ -95,6 +99,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/broadcast.md` — Phase 11 admin Broadcast management
 - `docs/admin-notifications.md` — Phase 12 admin Notifications management
 - `docs/parent-notification-preferences.md` — Phase 13 parent Notification Preferences
+- `docs/parent-communication.md` — Phase 14 parent Communication Overview
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

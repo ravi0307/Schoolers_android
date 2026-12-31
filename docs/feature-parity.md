@@ -6,13 +6,14 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 13 (parent Notification Preferences module).
+**Last updated:** end of Phase 14 (parent Communication Overview module).
 Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
 (Phase 5), `docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
 `docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
 `docs/staff.md` (Phase 10B), `docs/broadcast.md` (Phase 11),
 `docs/admin-notifications.md` (Phase 12) and
-`docs/parent-notification-preferences.md` (Phase 13).
+`docs/parent-notification-preferences.md` (Phase 13) and
+`docs/parent-communication.md` (Phase 14).
 
 ## Foundation status
 
@@ -83,7 +84,11 @@ filters, local pagination, details sheet and Mark All as Read; see
 for the parent portal: channel availability summary, category × channel
 delivery matrix with mandatory In-App and locked unavailable channels, dirty
 tracking plus save/discard/reset flows; see
-`docs/parent-notification-preferences.md`.
+`docs/parent-notification-preferences.md`. Phase 14 adds the Parent
+Communication Overview dashboard for the parent portal: child-scoped summary
+cards, server-filtered feed tabs/search with mark-all-read refresh, upcoming
+events, important notices and delivery-channel availability cards; see
+`docs/parent-communication.md`.
 
 ## Parent portal (home: Home)
 
@@ -100,7 +105,7 @@ tracking plus save/discard/reset flows; see
 | Leave (`leave`) | `/parent/leave` | — | implemented (Phase 6) |
 | Barter (`barter`) | `/parent/barter` | — | planned |
 | Gallery (`gallery`) | `/parent/gallery` | — | planned |
-| Communication (`communication`) | `/parent/communication` | — | planned |
+| Communication (`communication`) | `/parent/communication` | — | implemented (Phase 14) |
 | Announcements (`announcements`) | `/parent/announcements` | — | implemented (Phase 4) |
 | Notifications (`notifications`) | `/parent/notifications` | — | implemented (Phase 4) |
 | Notification Preferences (`notification-preferences`) | `/parent/notification-preferences` | — | implemented (Phase 13) |
