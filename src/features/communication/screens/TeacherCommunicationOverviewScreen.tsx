@@ -3,12 +3,11 @@
  * `schoolers_frontend/src/pages/teacher/TeacherCommunication.jsx`.
  *
  * Summarises the signed-in teacher's own broadcasts and notification inbox.
- * Broadcast management is read-only here until the teacher Broadcasts module
- * ships natively; those actions show an informational notice instead of a
- * dead link. Notifications actions navigate to the existing teacher inbox.
+ * Broadcast actions navigate to the native Teacher Broadcasts screen with the
+ * matching folder/action params; notification actions open the teacher inbox.
  */
 
-import React, {useMemo, useState} from 'react';
+import React, {useMemo} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   ArrowRight,
@@ -35,18 +34,20 @@ import {
   SchoolersLoader,
   useTheme,
 } from '@/design-system';
-import {FormBanner, type FormBannerTone} from '@/shared/components/FormBanner';
+import {FormBanner} from '@/shared/components/FormBanner';
 import {formatDateTime} from '@/shared/format';
 import {useBroadcastFeed} from '@/features/broadcast/hooks';
 import {splitBroadcastsByAuthor} from '@/features/broadcast/utils';
-import type {BroadcastRead} from '@/features/broadcast/types';
+import type {
+  BroadcastRead,
+  TeacherBroadcastsParams,
+} from '@/features/broadcast/types';
 import {
   useTeacherNotifications,
   useTeacherUnreadCount,
 } from '@/features/notifications/hooks';
 import type {TeacherNotificationRecord} from '@/features/notifications/types';
 import {
-  TEACHER_BROADCAST_DEFERRED_MESSAGE,
   TEACHER_QUICK_ACTIONS,
   TEACHER_SUMMARY_CARDS,
   buildTeacherNotificationsParams,
@@ -55,6 +56,7 @@ import {
   teacherActivityCount,
   teacherActivityTone,
   teacherBroadcastAudienceLabel,
+  teacherBroadcastDestination,
   teacherBroadcastStatusLabel,
   teacherBroadcastStatusTone,
   teacherCategoryIcon,
@@ -62,25 +64,26 @@ import {
   teacherDraftBroadcasts,
   teacherMessageSnippet,
   teacherPublishedBroadcasts,
+  teacherQuickActionDestination,
   teacherQuickActionLabel,
+  teacherSummaryDestination,
   teacherSummaryNote,
   teacherSummaryValue,
   type TeacherActivityTone,
+  type TeacherCommunicationDestination,
   type TeacherIconName,
   type TeacherQuickActionTone,
   type TeacherSummaryCardDefinition,
   type TeacherSummaryTone,
 } from '../utils';
 
-interface Notice {
-  tone: FormBannerTone;
-  message: string;
-}
-
-export type TeacherCommunicationTarget = 'Notifications';
+export type TeacherCommunicationTarget = 'Notifications' | 'TeacherBroadcasts';
 
 export interface TeacherCommunicationNavigation {
-  navigate: (screen: TeacherCommunicationTarget) => void;
+  navigate: (
+    screen: TeacherCommunicationTarget,
+    params?: TeacherBroadcastsParams,
+  ) => void;
 }
 
 export interface TeacherCommunicationOverviewScreenProps {
@@ -138,7 +141,6 @@ export function TeacherCommunicationOverviewScreen({
 }: TeacherCommunicationOverviewScreenProps = {}): React.JSX.Element {
   const {colors, spacing, typography} = useTheme();
   const user = useAuthStore(state => state.user);
-  const [notice, setNotice] = useState<Notice | null>(null);
 
   const broadcastsQuery = useBroadcastFeed();
   const notificationParams = useMemo(
@@ -190,21 +192,20 @@ export function TeacherCommunicationOverviewScreen({
     : null;
   const loadError = broadcastsError ?? notificationsError;
 
-  const showDeferredNotice = () => {
-    setNotice({tone: 'info', message: TEACHER_BROADCAST_DEFERRED_MESSAGE});
-  };
-
-  const navigateToNotifications = () => {
-    setNotice(null);
+  const navigateTo = (destination: TeacherCommunicationDestination) => {
+    if (destination.screen === 'TeacherBroadcasts') {
+      if (destination.params) {
+        navigation?.navigate('TeacherBroadcasts', destination.params);
+      } else {
+        navigation?.navigate('TeacherBroadcasts');
+      }
+      return;
+    }
     navigation?.navigate('Notifications');
   };
 
-  const handleTargetPress = (target: 'broadcasts' | 'notifications') => {
-    if (target === 'notifications') {
-      navigateToNotifications();
-    } else {
-      showDeferredNotice();
-    }
+  const navigateToNotifications = () => {
+    navigateTo({screen: 'Notifications'});
   };
 
   const summaryMetricValues = useMemo(
@@ -238,7 +239,7 @@ export function TeacherCommunicationOverviewScreen({
       <SchoolersCard
         key={card.key}
         testID={`teacher-summary-${card.key}`}
-        onPress={() => handleTargetPress(card.target)}
+        onPress={() => navigateTo(teacherSummaryDestination(card.key))}
         style={styles.summaryCard}>
         <View style={styles.summaryCardTop}>
           <View
@@ -287,7 +288,9 @@ export function TeacherCommunicationOverviewScreen({
       testID={`teacher-broadcast-row-${broadcast.broadcast_id}`}
       accessibilityRole="button"
       accessibilityLabel={`Open ${broadcast.title || 'Untitled broadcast'}`}
-      onPress={showDeferredNotice}
+      onPress={() =>
+        navigateTo(teacherBroadcastDestination(broadcast.broadcast_id))
+      }
       style={({pressed}) => [
         styles.listRow,
         {
@@ -464,7 +467,12 @@ export function TeacherCommunicationOverviewScreen({
               variant="primary"
               size="compact"
               leftIcon={<Plus size={15} color={colors.white} />}
-              onPress={showDeferredNotice}
+              onPress={() =>
+                navigateTo({
+                  screen: 'TeacherBroadcasts',
+                  params: {create: true},
+                })
+              }
               style={styles.headerButton}
             />
             <SchoolersButton
@@ -473,7 +481,12 @@ export function TeacherCommunicationOverviewScreen({
               variant="outline"
               size="compact"
               leftIcon={<Send size={15} color={colors.primary} />}
-              onPress={showDeferredNotice}
+              onPress={() =>
+                navigateTo({
+                  screen: 'TeacherBroadcasts',
+                  params: {tab: 'sent'},
+                })
+              }
               style={styles.headerButton}
             />
             <SchoolersButton
@@ -491,21 +504,16 @@ export function TeacherCommunicationOverviewScreen({
               variant="outline"
               size="compact"
               leftIcon={<FileText size={15} color={colors.primary} />}
-              onPress={showDeferredNotice}
+              onPress={() =>
+                navigateTo({
+                  screen: 'TeacherBroadcasts',
+                  params: {tab: 'drafts'},
+                })
+              }
               style={styles.headerButton}
             />
           </View>
         </View>
-
-        {notice ? (
-          <View style={{marginBottom: spacing.space3}}>
-            <FormBanner
-              testID="teacher-communication-notice-banner"
-              message={notice.message}
-              tone={notice.tone}
-            />
-          </View>
-        ) : null}
 
         {loadError ? (
           <View style={{marginBottom: spacing.space3}}>
@@ -540,7 +548,12 @@ export function TeacherCommunicationOverviewScreen({
               testID="teacher-recent-broadcasts-view-all"
               accessibilityRole="button"
               accessibilityLabel="View all broadcasts"
-              onPress={showDeferredNotice}
+              onPress={() =>
+                navigateTo({
+                  screen: 'TeacherBroadcasts',
+                  params: {tab: 'sent'},
+                })
+              }
               style={styles.sectionLink}>
               <Text
                 style={{
@@ -649,7 +662,9 @@ export function TeacherCommunicationOverviewScreen({
                   testID={`teacher-quick-action-${action.key}`}
                   accessibilityRole="button"
                   accessibilityLabel={label}
-                  onPress={() => handleTargetPress(action.target)}
+                  onPress={() =>
+                    navigateTo(teacherQuickActionDestination(action.key))
+                  }
                   style={({pressed}) => [
                     styles.quickCard,
                     {
@@ -717,9 +732,11 @@ export function TeacherCommunicationOverviewScreen({
                     accessibilityRole="button"
                     accessibilityLabel={`${entry.title}: ${entry.subject}`}
                     onPress={() =>
-                      entry.kind === 'notification'
-                        ? navigateToNotifications()
-                        : showDeferredNotice()
+                      navigateTo(
+                        entry.kind === 'notification'
+                          ? {screen: 'Notifications'}
+                          : teacherBroadcastDestination(entry.sourceId),
+                      )
                     }
                     style={({pressed}) => [
                       styles.listRow,

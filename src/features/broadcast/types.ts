@@ -7,6 +7,69 @@ export type BroadcastScope = 'school' | 'class' | 'route' | 'pilot';
 export type BroadcastDirection = 'all' | 'posted' | 'received';
 export type BroadcastSort = 'newest' | 'oldest';
 
+export type TeacherBroadcastTab = 'sent' | 'drafts' | 'received';
+export type TeacherBroadcastSortKey = 'created_at' | 'published_at';
+export type TeacherBroadcastSortDir = 'asc' | 'desc';
+export type TeacherBroadcastFormAction = 'draft' | 'published';
+
+export interface TeacherBroadcastSort {
+  key: TeacherBroadcastSortKey;
+  dir: TeacherBroadcastSortDir;
+}
+
+export interface TeacherBroadcastFilters {
+  search: string;
+  audience: 'all' | BroadcastScope;
+  category: string;
+  status: string;
+  dateFrom: string;
+  dateTo: string;
+}
+
+export interface TeacherBroadcastDraft {
+  title: string;
+  message: string;
+  category: string;
+  priority: string;
+  scope: BroadcastScope;
+  classId: string;
+}
+
+export interface TeacherBroadcastDraftErrors {
+  title?: string;
+  message?: string;
+  classId?: string;
+  scope?: string;
+}
+
+/** Minimal class shape used by labels and allowed-class filtering. */
+export interface TeacherBroadcastClass {
+  class_id: number;
+  name?: string | null;
+}
+
+/** Query params accepted by the teacher Broadcasts stack route. */
+export interface TeacherBroadcastsParams {
+  tab?: TeacherBroadcastTab;
+  create?: boolean;
+  broadcast?: number;
+}
+
+export type TeacherBroadcastIconName =
+  | 'book'
+  | 'calendar'
+  | 'bus'
+  | 'info'
+  | 'file'
+  | 'bell';
+
+export type TeacherBroadcastKpiKey =
+  | 'total'
+  | 'published'
+  | 'drafts'
+  | 'expired'
+  | 'archived';
+
 export interface BroadcastAttachment {
   attachment_id: number;
   original_name: string;
@@ -32,6 +95,8 @@ export interface BroadcastRead {
   publication_status?: string;
   published_at?: string | null;
   expires_at?: string | null;
+  academic_year_id?: number | null;
+  grade_level_id?: number | null;
   acknowledgement_required?: boolean;
   created_at: string;
   attachments?: BroadcastAttachment[];
@@ -49,12 +114,32 @@ export interface TransportRoute {
 export interface BroadcastCreatePayload {
   scope: BroadcastScope;
   class_id: number | null;
-  route_id: number | null;
+  route_id?: number | null;
   message: string;
+  title?: string | null;
+  description?: string | null;
+  category?: string;
+  priority?: string;
+  publication_status?: string;
+  published_at?: string | null;
+  expires_at?: string | null;
+  academic_year_id?: number | null;
+  grade_level_id?: number | null;
+  acknowledgement_required?: boolean;
 }
 
 export interface BroadcastUpdatePayload {
-  message: string;
+  message?: string;
+  title?: string | null;
+  description?: string | null;
+  category?: string;
+  priority?: string;
+  publication_status?: string;
+  published_at?: string | null;
+  expires_at?: string | null;
+  academic_year_id?: number | null;
+  grade_level_id?: number | null;
+  acknowledgement_required?: boolean;
 }
 
 export interface BroadcastDraft {

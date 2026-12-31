@@ -1,5 +1,7 @@
 /** Route param lists for the root navigators. */
 
+import type {TeacherBroadcastsParams} from '@/features/broadcast/types';
+
 export type AuthStackParamList = {
   Login: undefined;
   ForgotPassword: undefined;
@@ -17,6 +19,7 @@ export type PortalStackParamList = {
   ParentNotificationPreferences: undefined;
   ParentCommunication: undefined;
   TeacherCommunication: undefined;
+  TeacherBroadcasts: TeacherBroadcastsParams | undefined;
   ParentAttendance: undefined;
   ParentTimetable: undefined;
   ParentLeave: undefined;

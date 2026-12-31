@@ -2,7 +2,6 @@ import type {BroadcastRead} from '@/features/broadcast/types';
 import type {TeacherNotificationRecord} from '@/features/notifications/types';
 import {
   TEACHER_ACTIVITY_WINDOW_DAYS,
-  TEACHER_BROADCAST_DEFERRED_MESSAGE,
   TEACHER_NOTIFICATIONS_PAGE_SIZE,
   TEACHER_QUICK_ACTIONS,
   TEACHER_RECENT_ACTIVITY_LIMIT,
@@ -16,6 +15,7 @@ import {
   teacherActivityNote,
   teacherActivityTone,
   teacherBroadcastAudienceLabel,
+  teacherBroadcastDestination,
   teacherBroadcastStatusLabel,
   teacherBroadcastStatusTone,
   teacherCategoryIcon,
@@ -23,7 +23,9 @@ import {
   teacherDraftBroadcasts,
   teacherMessageSnippet,
   teacherPublishedBroadcasts,
+  teacherQuickActionDestination,
   teacherQuickActionLabel,
+  teacherSummaryDestination,
   teacherSummaryNote,
   teacherSummaryValue,
 } from '@/features/communication/utils';
@@ -146,7 +148,51 @@ describe('teacher communication utils', () => {
     expect(TEACHER_RECENT_NOTIFICATIONS_LIMIT).toBe(5);
     expect(TEACHER_RECENT_ACTIVITY_LIMIT).toBe(4);
     expect(TEACHER_ACTIVITY_WINDOW_DAYS).toBe(30);
-    expect(TEACHER_BROADCAST_DEFERRED_MESSAGE).toContain('web portal');
+  });
+
+  it('maps summary cards, quick actions and rows to native destinations', () => {
+    expect(teacherSummaryDestination('total_broadcasts')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {tab: 'sent'},
+    });
+    expect(teacherSummaryDestination('published_broadcasts')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {tab: 'sent'},
+    });
+    expect(teacherSummaryDestination('draft_broadcasts')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {tab: 'drafts'},
+    });
+    expect(teacherSummaryDestination('communication_activity')).toEqual({
+      screen: 'TeacherBroadcasts',
+    });
+    expect(teacherSummaryDestination('notifications_received')).toEqual({
+      screen: 'Notifications',
+    });
+    expect(teacherSummaryDestination('unread_notifications')).toEqual({
+      screen: 'Notifications',
+    });
+
+    expect(teacherQuickActionDestination('create-broadcast')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {create: true},
+    });
+    expect(teacherQuickActionDestination('sent-broadcasts')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {tab: 'sent'},
+    });
+    expect(teacherQuickActionDestination('drafts')).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {tab: 'drafts'},
+    });
+    expect(teacherQuickActionDestination('notifications')).toEqual({
+      screen: 'Notifications',
+    });
+
+    expect(teacherBroadcastDestination(42)).toEqual({
+      screen: 'TeacherBroadcasts',
+      params: {broadcast: 42},
+    });
   });
 
   it('builds the teacher notifications query bag', () => {
