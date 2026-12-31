@@ -6,14 +6,15 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 14 (parent Communication Overview module).
+**Last updated:** end of Phase 15 (teacher Communication Overview module).
 Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
 (Phase 5), `docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
 `docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
 `docs/staff.md` (Phase 10B), `docs/broadcast.md` (Phase 11),
-`docs/admin-notifications.md` (Phase 12) and
-`docs/parent-notification-preferences.md` (Phase 13) and
-`docs/parent-communication.md` (Phase 14).
+`docs/admin-notifications.md` (Phase 12),
+`docs/parent-notification-preferences.md` (Phase 13),
+`docs/parent-communication.md` (Phase 14) and
+`docs/teacher-communication.md` (Phase 15).
 
 ## Foundation status
 
@@ -88,7 +89,13 @@ tracking plus save/discard/reset flows; see
 Communication Overview dashboard for the parent portal: child-scoped summary
 cards, server-filtered feed tabs/search with mark-all-read refresh, upcoming
 events, important notices and delivery-channel availability cards; see
-`docs/parent-communication.md`.
+`docs/parent-communication.md`. Phase 15 adds the Teacher Communication
+Overview dashboard for the teacher portal: own-broadcast and notification
+summary cards, recent broadcasts and notifications, quick actions (the
+Notifications action opens the native teacher inbox while Create / Sent /
+Drafts show a documented deferred-feature notice until native teacher
+Broadcast management ships) and a merged 30-day activity feed; see
+`docs/teacher-communication.md`.
 
 ## Parent portal (home: Home)
 
@@ -121,7 +128,7 @@ events, important notices and delivery-channel availability cards; see
 | Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | planned |
 | Timetable (`timetable`) | `/teacher/timetable` | — | implemented (Phase 8) |
 | Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | planned |
-| Communication (`communication`) | `/teacher/communication` | — | planned |
+| Communication (`communication`) | `/teacher/communication` | — | implemented (Phase 15) |
 | Gallery (`gallery`) | `/teacher/gallery` | — | planned |
 | Resources (`resources`) | `/teacher/resources` | — | planned |
 | My Reports (`reports`) | `/teacher/reports` | — | planned |

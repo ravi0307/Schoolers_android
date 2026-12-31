@@ -38,6 +38,7 @@ function moduleIcon(
     case 'Profile':
       return <UserRound size={18} color={color} />;
     case 'Announcements':
+    case 'TeacherCommunication':
       return <Megaphone size={18} color={color} />;
     case 'Notifications':
     case 'ParentNotificationPreferences':
