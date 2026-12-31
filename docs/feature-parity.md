@@ -138,7 +138,7 @@ plain text and attachments are deferred; see `docs/broadcast.md`.
 | Trip History (`trips`) | `/admin/trips` | `route_enabled` | planned |
 | Leave (`leave`) | `/admin/leave` | — | implemented (Phase 7) |
 | Website Builder (`build-your-site`) | `/admin/build-your-site` | `website_enabled` | planned |
-| Notifications (`notifications`) | `/admin/notifications` | — | planned |
+| Notifications (`notifications`) | `/admin/notifications` | — | implemented (Phase 12) |
 | Accounts (`accounts`) | `/admin/accounts` | `fees_enabled` **or** `salary_enabled` | planned |
 | Reports (`reports`) | `/admin/reports` | — | planned |
 | Support (`support`) | `/admin/support` | — | planned |

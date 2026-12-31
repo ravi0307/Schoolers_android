@@ -38,6 +38,10 @@ FastAPI backend.
 - **Phase 11** — admin Broadcast (summary cards, filters with date-range
   validation, Posted/Received tabs, local pagination, details sheet and
   create/edit/delete flows): **complete**. See `docs/broadcast.md`.
+- **Phase 12** — admin Notifications (read-only history sent by Master Admin,
+  summary cards, search/category/read-status/date/sort filters, local
+  pagination, details sheet, Mark All as Read with partial-failure message):
+  **complete**. See `docs/admin-notifications.md`.
 - **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
   pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
@@ -85,6 +89,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/students.md` — Phase 10A admin Students management
 - `docs/staff.md` — Phase 10B admin Staff management
 - `docs/broadcast.md` — Phase 11 admin Broadcast management
+- `docs/admin-notifications.md` — Phase 12 admin Notifications management
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

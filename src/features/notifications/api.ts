@@ -1,6 +1,7 @@
 import {apiClient} from '@/core/api/client';
 import type {QueryParams} from '@/shared/communication';
 import type {
+  AdminNotificationRecord,
   MarkAllReadResponse,
   ParentNotificationListResponse,
   ParentNotificationRecord,
@@ -118,6 +119,27 @@ export async function markAllTeacherNotificationsRead(): Promise<MarkAllReadResp
   const {data} = await apiClient.patch<MarkAllReadResponse>(
     '/teacher-notifications/read-all',
     null,
+  );
+  return data;
+}
+
+// Admin notifications -------------------------------------------------------
+
+/** School notification history sent by Master Admin (bare array response). */
+export async function getSchoolNotifications(
+  schoolId: number,
+): Promise<AdminNotificationRecord[]> {
+  const {data} = await apiClient.get<AdminNotificationRecord[]>(
+    `/notifications/school/${schoolId}`,
+  );
+  return data;
+}
+
+export async function markSchoolNotificationRead(
+  notificationId: number,
+): Promise<AdminNotificationRecord> {
+  const {data} = await apiClient.patch<AdminNotificationRecord>(
+    `/notifications/${notificationId}/read`,
   );
   return data;
 }

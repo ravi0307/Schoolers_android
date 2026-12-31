@@ -3,6 +3,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {useAuth} from '@/app/providers/AuthProvider';
 import {ParentAnnouncementsScreen} from '@/features/announcements';
 import {
+  AdminNotificationsScreen,
   ParentNotificationsScreen,
   TeacherNotificationsScreen,
 } from '@/features/notifications';
@@ -129,6 +130,10 @@ function PortalStack({
           <Stack.Screen
             name="AdminBroadcast"
             component={AdminBroadcastScreen}
+          />
+          <Stack.Screen
+            name="AdminNotifications"
+            component={AdminNotificationsScreen}
           />
         </>
       ) : null}

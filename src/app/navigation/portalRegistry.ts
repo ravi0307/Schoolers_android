@@ -114,7 +114,7 @@ const PORTALS: Record<PortalKey, PortalDefinition> = {
       {key: 'trips', label: 'Trip History', webRoute: '/admin/trips', feature: 'route_enabled', status: 'planned'},
       {key: 'leave', label: 'Leave', webRoute: '/admin/leave', status: 'implemented', screen: 'AdminLeave'},
       {key: 'build-your-site', label: 'Website Builder', webRoute: '/admin/build-your-site', feature: 'website_enabled', status: 'planned'},
-      {key: 'notifications', label: 'Notifications', webRoute: '/admin/notifications', status: 'planned'},
+      {key: 'notifications', label: 'Notifications', webRoute: '/admin/notifications', status: 'implemented', screen: 'AdminNotifications'},
       {key: 'accounts', label: 'Accounts', webRoute: '/admin/accounts', feature: ['fees_enabled', 'salary_enabled'], status: 'planned'},
       {key: 'reports', label: 'Reports', webRoute: '/admin/reports', status: 'planned'},
       {key: 'support', label: 'Support', webRoute: '/admin/support', status: 'planned'},

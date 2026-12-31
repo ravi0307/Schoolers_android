@@ -2,6 +2,8 @@ import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {QueryParams} from '@/shared/communication';
 import * as notificationsApi from './api';
 import type {
+  AdminNotificationRecord,
+  MarkAllAdminNotificationsResult,
   MarkAllReadResponse,
   ParentNotificationListResponse,
   ParentNotificationRecord,
@@ -12,6 +14,7 @@ import type {
 
 export const PARENT_NOTIFICATIONS_QUERY_KEY = 'parent-notifications';
 export const TEACHER_NOTIFICATIONS_QUERY_KEY = 'teacher-notifications';
+export const ADMIN_NOTIFICATIONS_QUERY_KEY = 'admin-notifications';
 
 export interface MarkNotificationVariables {
   id: number;
@@ -147,5 +150,57 @@ export function useMarkAllTeacherNotificationsRead() {
         queryKey: [TEACHER_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
       });
     },
+  });
+}
+
+// Admin notifications -------------------------------------------------------
+
+export function useAdminNotifications(schoolId?: number | null) {
+  return useQuery<AdminNotificationRecord[]>({
+    queryKey: [ADMIN_NOTIFICATIONS_QUERY_KEY, 'school', schoolId],
+    queryFn: () =>
+      notificationsApi.getSchoolNotifications(schoolId as number),
+    enabled: schoolId != null,
+  });
+}
+
+export function useMarkAdminNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation<AdminNotificationRecord, unknown, number>({
+    mutationFn: notificationId =>
+      notificationsApi.markSchoolNotificationRead(notificationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: [ADMIN_NOTIFICATIONS_QUERY_KEY],
+      });
+    },
+  });
+}
+
+/**
+ * Mirrors the web Mark All as Read loop: PATCH each unread notification
+ * sequentially, count failures without aborting, then invalidate once even
+ * when some rows could not be updated.
+ */
+export function useMarkAllAdminNotificationsRead() {
+  const queryClient = useQueryClient();
+  return useMutation<MarkAllAdminNotificationsResult, unknown, number[]>({
+    mutationFn: async notificationIds => {
+      let updated = 0;
+      let failed = 0;
+      for (const notificationId of notificationIds) {
+        try {
+          await notificationsApi.markSchoolNotificationRead(notificationId);
+          updated += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      return {total: notificationIds.length, updated, failed};
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [ADMIN_NOTIFICATIONS_QUERY_KEY],
+      }),
   });
 }
