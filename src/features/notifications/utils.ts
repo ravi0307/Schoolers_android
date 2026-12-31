@@ -214,7 +214,9 @@ export function channelAvailabilitySummary(
       .map(channel => channelLabel(channel))
       .join(' and ')} ${
       unavailableChannels.length === 1 ? 'is' : 'are'
-    } not connected and stay switched off until the school enables a provider.`;
+    } not connected and ${
+      unavailableChannels.length === 1 ? 'stays' : 'stay'
+    } switched off until the school enables a provider.`;
   }
 
   return {

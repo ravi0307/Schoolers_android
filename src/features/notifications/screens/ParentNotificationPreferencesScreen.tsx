@@ -8,7 +8,7 @@
  * edits the authenticated parent's own preferences.
  */
 
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Check, Info, RotateCcw, Save} from 'lucide-react-native';
 import {apiErrorMessage} from '@/core/api/client';
@@ -30,6 +30,7 @@ import {
 import type {
   DeliveryChannel,
   PreferenceDraft,
+  PreferenceEntry,
   PreferencesResponse,
 } from '../types';
 import {
@@ -59,15 +60,38 @@ export function ParentNotificationPreferencesScreen(): React.JSX.Element {
 
   const [draft, setDraft] = useState<PreferenceDraft | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const baselineRef = useRef<PreferenceDraft | null>(null);
 
   const response = preferencesQuery.data;
   const preferences = response?.preferences;
   const channels = response?.channels;
 
   useEffect(() => {
-    if (preferences) {
-      setDraft(draftFromPreferences(preferences));
+    if (!preferences) {
+      return;
     }
+    const nextBaseline = draftFromPreferences(preferences);
+    const previousBaseline = baselineRef.current;
+    baselineRef.current = nextBaseline;
+    if (!previousBaseline) {
+      // First load initializes the editable draft.
+      setDraft(nextBaseline);
+      return;
+    }
+    // Later query refreshes update clean values without discarding unsaved
+    // edits the parent made relative to the previous server snapshot.
+    setDraft(current => {
+      if (!current) {
+        return nextBaseline;
+      }
+      const next = {...nextBaseline};
+      for (const [key, value] of Object.entries(current)) {
+        if (key in nextBaseline && previousBaseline[key] !== value) {
+          next[key] = value;
+        }
+      }
+      return next;
+    });
   }, [preferences]);
 
   const entries = useMemo(
@@ -89,9 +113,17 @@ export function ParentNotificationPreferencesScreen(): React.JSX.Element {
     : null;
   const initialError = !draft && !preferencesQuery.isLoading && Boolean(queryError);
 
+  const replaceDraft = (
+    nextPreferences?: readonly PreferenceEntry[] | null,
+  ) => {
+    const nextDraft = draftFromPreferences(nextPreferences);
+    baselineRef.current = nextDraft;
+    setDraft(nextDraft);
+  };
+
   const storeUpdated = (updated: PreferencesResponse) => {
     if (updated?.preferences) {
-      setDraft(draftFromPreferences(updated.preferences));
+      replaceDraft(updated.preferences);
     }
   };
 
@@ -114,7 +146,7 @@ export function ParentNotificationPreferencesScreen(): React.JSX.Element {
       return;
     }
     setNotice(null);
-    setDraft(draftFromPreferences(preferences));
+    replaceDraft(preferences);
   };
 
   const handleSave = async () => {

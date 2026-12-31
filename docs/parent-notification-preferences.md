@@ -47,6 +47,12 @@ etc.); no new native dependencies were added.
 - **Reset to default** sets every optional available channel to `true`, sends
   the full optional available payload, and shows
   `Preferences reset to default`.
+- Saving cancels any outstanding preferences GET so an older snapshot cannot
+  replace the saved response, and a save response from a previous session is
+  ignored so it cannot repopulate the shared cache after sign-out.
+- Background preference refreshes update clean values while preserving unsaved
+  edits; explicit save, discard and reset replace the draft with the new
+  server baseline.
 - API errors from save/reset appear in the notice banner with the backend
   message; initial load failures show a retryable error state.
 - Channel notice mirrors the web copy: available channel count/names,
@@ -62,5 +68,6 @@ etc.); no new native dependencies were added.
   availability summaries, unreported-channel fallback and toggle state labels.
 - `tests/features/ParentNotificationPreferencesScreen.test.tsx` — loading,
   error/retry, summary and matrix rendering, dirty/discard/save payload,
-  locked mandatory/unavailable toggles, reset defaults, save failure and empty
-  state.
+  locked mandatory/unavailable toggles, reset defaults, save failure, empty
+  state, stale GET cancellation, post-sign-out save isolation and unsaved-edit
+  preservation across refreshes.

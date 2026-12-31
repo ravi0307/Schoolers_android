@@ -1,4 +1,5 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
+import {getSessionVersion} from '@/core/auth/session';
 import type {QueryParams} from '@/shared/communication';
 import * as notificationsApi from './api';
 import type {
@@ -98,12 +99,35 @@ export function useParentNotificationPreferences() {
   });
 }
 
+interface PreferenceMutationContext {
+  sessionVersion: number;
+}
+
 export function useUpdateParentNotificationPreferences() {
   const queryClient = useQueryClient();
-  return useMutation<PreferencesResponse, unknown, PreferenceUpdate[]>({
+  return useMutation<
+    PreferencesResponse,
+    unknown,
+    PreferenceUpdate[],
+    PreferenceMutationContext
+  >({
     mutationFn: preferences =>
       notificationsApi.updateParentNotificationPreferences(preferences),
-    onSuccess: updated => {
+    onMutate: () => ({sessionVersion: getSessionVersion()}),
+    onSuccess: async (updated, _preferences, context) => {
+      // A response from a previous session must never repopulate the shared
+      // cache after sign-out or after another parent signs in.
+      if (!context || getSessionVersion() !== context.sessionVersion) {
+        return;
+      }
+      // Cancel any outstanding preferences GET so an older snapshot cannot
+      // replace this save response in the cache.
+      await queryClient.cancelQueries({
+        queryKey: [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+      });
+      if (getSessionVersion() !== context.sessionVersion) {
+        return;
+      }
       // Preserve channel availability metadata if a save response only
       // includes preferences, so a follow-up render never loses the notice.
       queryClient.setQueryData<PreferencesResponse>(

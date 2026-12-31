@@ -1,13 +1,16 @@
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   waitFor,
   within,
 } from '@testing-library/react-native';
+import {clearSessionTokens, resetSessionModuleForTests} from '@/core/auth/session';
 import * as notificationsApi from '@/features/notifications/api';
+import {PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY} from '@/features/notifications/hooks';
 import {ParentNotificationPreferencesScreen} from '@/features/notifications/screens/ParentNotificationPreferencesScreen';
 import type {
   ChannelAvailability,
@@ -82,10 +85,16 @@ function makePreferencesResponse(options?: {
 
 const clients: QueryClient[] = [];
 
-async function renderScreen() {
+async function renderScreen(options?: {cached?: PreferencesResponse}) {
   const queryClient = new QueryClient({
     defaultOptions: {queries: {retry: false}, mutations: {retry: false}},
   });
+  if (options?.cached) {
+    queryClient.setQueryData(
+      [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+      options.cached,
+    );
+  }
   clients.push(queryClient);
   const utils = await render(
     <QueryClientProvider client={queryClient}>
@@ -100,6 +109,7 @@ describe('ParentNotificationPreferencesScreen', () => {
     await cleanup();
     jest.restoreAllMocks();
     clients.splice(0).forEach(client => client.clear());
+    resetSessionModuleForTests();
   });
 
   it('shows a loading state while preferences are fetched', async () => {
@@ -446,5 +456,162 @@ describe('ParentNotificationPreferencesScreen', () => {
         'Availability has not been reported by the server.',
       ),
     ).toBeTruthy();
+  });
+
+  it('cancels a pending preferences GET so it cannot overwrite a saved response', async () => {
+    const cached = makePreferencesResponse({
+      enabled: {'attendance:email': false},
+    });
+    let resolveGet: (value: PreferencesResponse) => void = () => {};
+    const getSpy = jest
+      .spyOn(notificationsApi, 'getParentNotificationPreferences')
+      .mockImplementation(
+        () =>
+          new Promise<PreferencesResponse>(resolve => {
+            resolveGet = resolve;
+          }),
+      );
+    const saved = makePreferencesResponse({
+      enabled: {'attendance:email': true},
+    });
+    jest
+      .spyOn(notificationsApi, 'updateParentNotificationPreferences')
+      .mockResolvedValue(saved);
+
+    const {
+      findByTestId,
+      findByText,
+      getByLabelText,
+      getByTestId,
+      queryClient,
+    } = await renderScreen({cached});
+    await findByTestId('parent-preferences-card');
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledTimes(1);
+    });
+
+    await fireEvent.press(getByLabelText('Email for Attendance'));
+    await fireEvent.press(getByTestId('parent-preferences-save'));
+    expect(await findByText('Notification preferences saved')).toBeTruthy();
+
+    await act(async () => {
+      resolveGet(cached);
+    });
+
+    expect(
+      queryClient.getQueryData<PreferencesResponse>([
+        PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY,
+      ])?.preferences,
+    ).toEqual(saved.preferences);
+    await waitFor(() => {
+      expect(
+        getByTestId('parent-preferences-toggle-attendance-email').props
+          .accessibilityState.checked,
+      ).toBe(true);
+    });
+  });
+
+  it('does not repopulate the shared cache when a save settles after sign-out', async () => {
+    jest
+      .spyOn(notificationsApi, 'getParentNotificationPreferences')
+      .mockResolvedValue(
+        makePreferencesResponse({enabled: {'attendance:email': false}}),
+      );
+    let resolveUpdate: (value: PreferencesResponse) => void = () => {};
+    const updateSpy = jest
+      .spyOn(notificationsApi, 'updateParentNotificationPreferences')
+      .mockImplementation(
+        () =>
+          new Promise<PreferencesResponse>(resolve => {
+            resolveUpdate = resolve;
+          }),
+      );
+
+    const {
+      findByTestId,
+      getByLabelText,
+      getByTestId,
+      queryClient,
+      unmount,
+    } = await renderScreen();
+    await findByTestId('parent-preferences-card');
+
+    await fireEvent.press(getByLabelText('Email for Attendance'));
+    await fireEvent.press(getByTestId('parent-preferences-save'));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledTimes(1);
+    });
+
+    unmount();
+    await clearSessionTokens();
+    queryClient.clear();
+
+    await act(async () => {
+      resolveUpdate(
+        makePreferencesResponse({enabled: {'attendance:email': true}}),
+      );
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    expect(
+      queryClient.getQueryData([PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY]),
+    ).toBeUndefined();
+  });
+
+  it('preserves unsaved edits when refreshed preferences change other values', async () => {
+    jest
+      .spyOn(notificationsApi, 'getParentNotificationPreferences')
+      .mockResolvedValue(
+        makePreferencesResponse({
+          enabled: {'attendance:email': false, 'leave:email': true},
+        }),
+      );
+
+    const {
+      findByTestId,
+      getByTestId,
+      getByLabelText,
+      queryByTestId,
+      queryClient,
+    } = await renderScreen();
+    await findByTestId('parent-preferences-card');
+
+    await fireEvent.press(getByLabelText('Email for Attendance'));
+    await waitFor(() => {
+      expect(
+        getByTestId('parent-preferences-toggle-attendance-email').props
+          .accessibilityState.checked,
+      ).toBe(true);
+    });
+
+    await act(async () => {
+      queryClient.setQueryData(
+        [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+        makePreferencesResponse({
+          enabled: {'attendance:email': false, 'leave:email': false},
+        }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        getByTestId('parent-preferences-toggle-attendance-email').props
+          .accessibilityState.checked,
+      ).toBe(true);
+      expect(
+        getByTestId('parent-preferences-toggle-leave-email').props
+          .accessibilityState.checked,
+      ).toBe(false);
+    });
+    expect(getByTestId('parent-preferences-unsaved')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('parent-preferences-discard'));
+    await waitFor(() => {
+      expect(
+        getByTestId('parent-preferences-toggle-attendance-email').props
+          .accessibilityState.checked,
+      ).toBe(false);
+    });
+    expect(queryByTestId('parent-preferences-unsaved')).toBeNull();
   });
 });

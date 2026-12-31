@@ -156,7 +156,7 @@ describe('parent notification preference utils', () => {
       hasChannelInfo: true,
       title: '1 channel currently available',
       description:
-        'In-App is active. Email is not connected and stay switched off until the school enables a provider.',
+        'In-App is active. Email is not connected and stays switched off until the school enables a provider.',
       availableChannels: ['in_app'],
       unavailableChannels: ['email'],
     });
