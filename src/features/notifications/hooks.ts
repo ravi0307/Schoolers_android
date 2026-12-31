@@ -7,6 +7,8 @@ import type {
   MarkAllReadResponse,
   ParentNotificationListResponse,
   ParentNotificationRecord,
+  PreferenceUpdate,
+  PreferencesResponse,
   TeacherNotificationListResponse,
   TeacherNotificationRecord,
   UnreadCountResponse,
@@ -15,6 +17,8 @@ import type {
 export const PARENT_NOTIFICATIONS_QUERY_KEY = 'parent-notifications';
 export const TEACHER_NOTIFICATIONS_QUERY_KEY = 'teacher-notifications';
 export const ADMIN_NOTIFICATIONS_QUERY_KEY = 'admin-notifications';
+export const PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY =
+  'parent-notification-preferences';
 
 export interface MarkNotificationVariables {
   id: number;
@@ -83,6 +87,32 @@ export function useMarkAllParentNotificationsRead() {
       void queryClient.invalidateQueries({
         queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
       });
+    },
+  });
+}
+
+export function useParentNotificationPreferences() {
+  return useQuery<PreferencesResponse>({
+    queryKey: [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+    queryFn: () => notificationsApi.getParentNotificationPreferences(),
+  });
+}
+
+export function useUpdateParentNotificationPreferences() {
+  const queryClient = useQueryClient();
+  return useMutation<PreferencesResponse, unknown, PreferenceUpdate[]>({
+    mutationFn: preferences =>
+      notificationsApi.updateParentNotificationPreferences(preferences),
+    onSuccess: updated => {
+      // Preserve channel availability metadata if a save response only
+      // includes preferences, so a follow-up render never loses the notice.
+      queryClient.setQueryData<PreferencesResponse>(
+        [PARENT_NOTIFICATION_PREFERENCES_QUERY_KEY],
+        current => ({
+          channels: updated.channels ?? current?.channels ?? {},
+          preferences: updated.preferences ?? current?.preferences ?? [],
+        }),
+      );
     },
   });
 }

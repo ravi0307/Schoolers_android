@@ -4,6 +4,7 @@ import {useAuth} from '@/app/providers/AuthProvider';
 import {ParentAnnouncementsScreen} from '@/features/announcements';
 import {
   AdminNotificationsScreen,
+  ParentNotificationPreferencesScreen,
   ParentNotificationsScreen,
   TeacherNotificationsScreen,
 } from '@/features/notifications';
@@ -83,6 +84,10 @@ function PortalStack({
           <Stack.Screen
             name="Notifications"
             component={ParentNotificationsScreen}
+          />
+          <Stack.Screen
+            name="ParentNotificationPreferences"
+            component={ParentNotificationPreferencesScreen}
           />
           <Stack.Screen
             name="ParentAttendance"

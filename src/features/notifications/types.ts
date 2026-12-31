@@ -51,6 +51,42 @@ export interface NotificationFilters {
   sort: string;
 }
 
+// Parent notification preferences ------------------------------------------
+
+export type DeliveryChannel = 'in_app' | 'email' | 'sms' | 'push';
+
+export interface ChannelAvailability {
+  available: boolean;
+  reason?: string | null;
+}
+
+export interface PreferenceEntry {
+  category: string;
+  channel: DeliveryChannel;
+  enabled: boolean;
+  available: boolean;
+  reason?: string | null;
+  mandatory: boolean;
+}
+
+export interface PreferencesResponse {
+  channels: Record<string, ChannelAvailability>;
+  preferences: PreferenceEntry[];
+}
+
+export interface PreferenceUpdate {
+  category: string;
+  channel: DeliveryChannel;
+  enabled: boolean;
+}
+
+export interface PreferencesUpdate {
+  preferences: PreferenceUpdate[];
+}
+
+/** Local editing state keyed by `${category}:${channel}`. */
+export type PreferenceDraft = Record<string, boolean>;
+
 // Admin notifications -------------------------------------------------------
 
 /**

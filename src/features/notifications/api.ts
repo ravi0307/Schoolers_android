@@ -5,6 +5,8 @@ import type {
   MarkAllReadResponse,
   ParentNotificationListResponse,
   ParentNotificationRecord,
+  PreferenceUpdate,
+  PreferencesResponse,
   TeacherNotificationListResponse,
   TeacherNotificationRecord,
   UnreadCountResponse,
@@ -65,6 +67,23 @@ export async function markAllParentNotificationsRead(): Promise<MarkAllReadRespo
   const {data} = await apiClient.patch<MarkAllReadResponse>(
     '/parent/notifications/read-all',
     null,
+  );
+  return data;
+}
+
+export async function getParentNotificationPreferences(): Promise<PreferencesResponse> {
+  const {data} = await apiClient.get<PreferencesResponse>(
+    '/parent/notification-preferences',
+  );
+  return data;
+}
+
+export async function updateParentNotificationPreferences(
+  preferences: PreferenceUpdate[],
+): Promise<PreferencesResponse> {
+  const {data} = await apiClient.put<PreferencesResponse>(
+    '/parent/notification-preferences',
+    {preferences},
   );
   return data;
 }

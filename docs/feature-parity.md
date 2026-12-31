@@ -6,11 +6,13 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 11 (admin Broadcast module). Module detail:
-`docs/portal-modules.md` (Phase 4), `docs/attendance.md` (Phase 5),
-`docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
+**Last updated:** end of Phase 13 (parent Notification Preferences module).
+Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
+(Phase 5), `docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
 `docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
-`docs/staff.md` (Phase 10B) and `docs/broadcast.md` (Phase 11).
+`docs/staff.md` (Phase 10B), `docs/broadcast.md` (Phase 11),
+`docs/admin-notifications.md` (Phase 12) and
+`docs/parent-notification-preferences.md` (Phase 13).
 
 ## Foundation status
 
@@ -73,7 +75,15 @@ sub-admin: role-scoped audience picker, summary cards, search/audience/
 direction/date/sort filters with date-range validation, Posted/Received tabs,
 local pagination (10 per page), details sheet, and create/edit/delete flows
 with discard and save-pending guards; rich-text messages are flattened to
-plain text and attachments are deferred; see `docs/broadcast.md`.
+plain text and attachments are deferred; see `docs/broadcast.md`. Phase 12
+adds Admin Notifications management for admin / sub-admin: read-only history
+sent by Master Admin with summary cards, search/category/read-status/date/sort
+filters, local pagination, details sheet and Mark All as Read; see
+`docs/admin-notifications.md`. Phase 13 adds Parent Notification Preferences
+for the parent portal: channel availability summary, category × channel
+delivery matrix with mandatory In-App and locked unavailable channels, dirty
+tracking plus save/discard/reset flows; see
+`docs/parent-notification-preferences.md`.
 
 ## Parent portal (home: Home)
 
@@ -93,7 +103,7 @@ plain text and attachments are deferred; see `docs/broadcast.md`.
 | Communication (`communication`) | `/parent/communication` | — | planned |
 | Announcements (`announcements`) | `/parent/announcements` | — | implemented (Phase 4) |
 | Notifications (`notifications`) | `/parent/notifications` | — | implemented (Phase 4) |
-| Notification Preferences (`notification-preferences`) | `/parent/notification-preferences` | — | planned |
+| Notification Preferences (`notification-preferences`) | `/parent/notification-preferences` | — | implemented (Phase 13) |
 
 ## Teacher portal (home: Dashboard)
 

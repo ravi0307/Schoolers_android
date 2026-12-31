@@ -1,9 +1,11 @@
 import type {FilterSection, FilterValues} from '@/design-system';
 import {
+  CHANNEL_ORDER,
   PRIORITY_FILTER_OPTIONS,
   READ_STATUS_FILTER_OPTIONS,
   SORT_FILTER_OPTIONS,
   categoryLabel,
+  channelLabel,
   compactParams,
   type QueryParams,
 } from '@/shared/communication';
@@ -19,8 +21,15 @@ import type {
   AdminNotificationReadStatus,
   AdminNotificationRecord,
   AdminNotificationSummary,
+  ChannelAvailability,
+  DeliveryChannel,
   NotificationFilters,
+  PreferenceDraft,
+  PreferenceEntry,
+  PreferenceUpdate,
 } from './types';
+
+export {CHANNEL_ORDER, channelLabel};
 
 export const PAGE_SIZE = 10;
 
@@ -51,6 +60,195 @@ export const EMPTY_NOTIFICATION_FILTERS: NotificationFilters = {
   read_status: '',
   sort: 'newest',
 };
+
+// Parent notification preferences ------------------------------------------
+
+/** Categories configurable in the parent notification preference matrix. */
+export const PREFERENCE_CATEGORIES = [
+  'attendance',
+  'transport',
+  'academics',
+  'leave',
+  'announcement',
+  'gallery',
+  'events',
+  'fees',
+  'general',
+] as const;
+
+export const UNREPORTED_CHANNEL_REASON =
+  'Availability has not been reported by the server.';
+
+export interface ChannelAvailabilitySummary {
+  hasChannelInfo: boolean;
+  title: string;
+  description: string;
+  availableChannels: DeliveryChannel[];
+  unavailableChannels: DeliveryChannel[];
+}
+
+export interface PreferenceEntryState {
+  key: string;
+  checked: boolean;
+  locked: boolean;
+  label: 'Always on' | 'On' | 'Off' | 'Unavailable';
+  hint: string | null;
+}
+
+export function preferenceKey(
+  category: string,
+  channel: DeliveryChannel,
+): string {
+  return `${category}:${channel}`;
+}
+
+export function draftFromPreferences(
+  preferences?: readonly PreferenceEntry[] | null,
+): PreferenceDraft {
+  const draft: PreferenceDraft = {};
+  for (const entry of preferences || []) {
+    draft[preferenceKey(entry.category, entry.channel)] = Boolean(entry.enabled);
+  }
+  return draft;
+}
+
+export function indexPreferenceEntries(
+  preferences?: readonly PreferenceEntry[] | null,
+): Map<string, PreferenceEntry> {
+  const map = new Map<string, PreferenceEntry>();
+  for (const entry of preferences || []) {
+    map.set(preferenceKey(entry.category, entry.channel), entry);
+  }
+  return map;
+}
+
+export function isPreferencesDirty(
+  draft: PreferenceDraft | null | undefined,
+  entries: ReadonlyMap<string, PreferenceEntry>,
+): boolean {
+  if (!draft) {
+    return false;
+  }
+  for (const [key, entry] of entries) {
+    if (entry.mandatory || !entry.available) {
+      continue;
+    }
+    if (Boolean(draft[key]) !== Boolean(entry.enabled)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function optionalPreferenceUpdates(
+  entries: ReadonlyMap<string, PreferenceEntry>,
+  values: PreferenceDraft,
+): PreferenceUpdate[] {
+  const updates: PreferenceUpdate[] = [];
+  for (const [key, entry] of entries) {
+    if (entry.mandatory || !entry.available) {
+      continue;
+    }
+    updates.push({
+      category: entry.category,
+      channel: entry.channel,
+      enabled: Boolean(values[key]),
+    });
+  }
+  return updates;
+}
+
+/** Every optional available preference on, matching the web Reset action. */
+export function resetPreferenceDraft(
+  entries: ReadonlyMap<string, PreferenceEntry>,
+): PreferenceDraft {
+  const draft: PreferenceDraft = {};
+  for (const [key, entry] of entries) {
+    draft[key] = entry.mandatory || entry.available;
+  }
+  return draft;
+}
+
+export function channelAvailabilityFor(
+  channels: Record<string, ChannelAvailability> | null | undefined,
+  channel: DeliveryChannel,
+): ChannelAvailability {
+  return (
+    channels?.[channel] ?? {
+      available: false,
+      reason: UNREPORTED_CHANNEL_REASON,
+    }
+  );
+}
+
+export function channelAvailabilitySummary(
+  channels?: Record<string, ChannelAvailability> | null,
+): ChannelAvailabilitySummary {
+  const hasChannelInfo = Boolean(channels);
+  if (!hasChannelInfo) {
+    return {
+      hasChannelInfo,
+      title: 'Checking available channels',
+      description: 'Loading delivery channel availability.',
+      availableChannels: [],
+      unavailableChannels: [],
+    };
+  }
+
+  const availableChannels = CHANNEL_ORDER.filter(
+    channel => Boolean(channels?.[channel]?.available),
+  );
+  const unavailableChannels = CHANNEL_ORDER.filter(
+    channel => Boolean(channels?.[channel]) && !channels?.[channel]?.available,
+  );
+  const title = `${availableChannels.length} channel${
+    availableChannels.length === 1 ? '' : 's'
+  } currently available`;
+  let description = availableChannels.length
+    ? `${availableChannels.map(channel => channelLabel(channel)).join(' and ')} ${
+        availableChannels.length === 1 ? 'is' : 'are'
+      } active.`
+    : 'No delivery channel is configured for this school yet.';
+  if (unavailableChannels.length > 0) {
+    description += ` ${unavailableChannels
+      .map(channel => channelLabel(channel))
+      .join(' and ')} ${
+      unavailableChannels.length === 1 ? 'is' : 'are'
+    } not connected and stay switched off until the school enables a provider.`;
+  }
+
+  return {
+    hasChannelInfo,
+    title,
+    description,
+    availableChannels,
+    unavailableChannels,
+  };
+}
+
+export function preferenceEntryState(
+  entry: PreferenceEntry,
+  draft: PreferenceDraft,
+): PreferenceEntryState {
+  const key = preferenceKey(entry.category, entry.channel);
+  const locked = entry.mandatory || !entry.available;
+  const checked = locked ? entry.mandatory : Boolean(draft[key]);
+  let label: PreferenceEntryState['label'];
+  if (entry.mandatory) {
+    label = 'Always on';
+  } else if (entry.available) {
+    label = checked ? 'On' : 'Off';
+  } else {
+    label = 'Unavailable';
+  }
+  let hint: string | null = null;
+  if (entry.mandatory) {
+    hint = 'Required for all notifications';
+  } else if (!entry.available) {
+    hint = entry.reason || 'This channel is unavailable';
+  }
+  return {key, checked, locked, label, hint};
+}
 
 export function notificationFilterSections(
   categories: readonly string[],

@@ -98,7 +98,7 @@ describe('role-based portal registry', () => {
       examinations_enabled: true,
     };
     const expectedModules: Record<(typeof USER_ROLES)[number], string[]> = {
-      parent: ['attendance', 'timetable', 'leave', 'announcements', 'notifications', 'profile'],
+      parent: ['attendance', 'timetable', 'leave', 'announcements', 'notifications', 'notification-preferences', 'profile'],
       teacher: ['attendance', 'timetable', 'notifications', 'profile'],
       staff: ['profile'],
       admin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'broadcast', 'students', 'staff', 'leave', 'notifications', 'profile'],
@@ -137,6 +137,9 @@ describe('role-based portal registry', () => {
 
     expect(moduleFor('parent', 'announcements')?.screen).toBe('Announcements');
     expect(moduleFor('parent', 'notifications')?.screen).toBe('Notifications');
+    expect(moduleFor('parent', 'notification-preferences')?.screen).toBe(
+      'ParentNotificationPreferences',
+    );
     expect(moduleFor('parent', 'profile')?.screen).toBe('Profile');
     expect(moduleFor('parent', 'attendance')?.screen).toBe('ParentAttendance');
     expect(moduleFor('parent', 'timetable')?.screen).toBe('ParentTimetable');
@@ -164,7 +167,7 @@ describe('role-based portal registry', () => {
     expect(moduleFor('admin', 'leave')?.screen).toBe('AdminLeave');
     expect(moduleFor('teacher', 'students')?.status).toBe('planned');
     expect(moduleFor('parent', 'notification-preferences')?.status).toBe(
-      'planned',
+      'implemented',
     );
     expect(moduleFor('master', 'accounts')?.status).toBe('planned');
     USER_ROLES.filter(role => role !== 'parent' && role !== 'teacher').forEach(
