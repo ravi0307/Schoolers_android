@@ -1,9 +1,16 @@
 /**
- * Parent Communication Overview module: native mirror of the web
- * `ParentCommunicationOverview.jsx` communication dashboard.
+ * Communication Overview modules: native mirrors of the web parent
+ * `ParentCommunicationOverview.jsx` and teacher `TeacherCommunication.jsx`
+ * communication dashboards.
  */
 
 export {ParentCommunicationOverviewScreen} from './screens/ParentCommunicationOverviewScreen';
+export {TeacherCommunicationOverviewScreen} from './screens/TeacherCommunicationOverviewScreen';
+export type {
+  TeacherCommunicationNavigation,
+  TeacherCommunicationOverviewScreenProps,
+  TeacherCommunicationTarget,
+} from './screens/TeacherCommunicationOverviewScreen';
 
 export type {
   CommunicationChild,
@@ -62,6 +69,31 @@ export {
   eventDescription,
   formatDateRange,
   summaryCardValue,
+  TEACHER_ACTIVITY_WINDOW_DAYS,
+  TEACHER_BROADCAST_DEFERRED_MESSAGE,
+  TEACHER_NOTIFICATIONS_PAGE_SIZE,
+  TEACHER_QUICK_ACTIONS,
+  TEACHER_RECENT_ACTIVITY_LIMIT,
+  TEACHER_RECENT_BROADCASTS_LIMIT,
+  TEACHER_RECENT_NOTIFICATIONS_LIMIT,
+  TEACHER_SUMMARY_CARDS,
+  buildTeacherNotificationsParams,
+  recentTeacherActivity,
+  recentTeacherBroadcasts,
+  teacherActivityCount,
+  teacherActivityNote,
+  teacherActivityTone,
+  teacherBroadcastAudienceLabel,
+  teacherBroadcastStatusLabel,
+  teacherBroadcastStatusTone,
+  teacherCategoryIcon,
+  teacherCompactDate,
+  teacherDraftBroadcasts,
+  teacherMessageSnippet,
+  teacherPublishedBroadcasts,
+  teacherQuickActionLabel,
+  teacherSummaryNote,
+  teacherSummaryValue,
 } from './utils';
 export type {
   ChannelAvailabilityLike,
@@ -72,4 +104,15 @@ export type {
   SummaryCardDefinition,
   SummaryCardKey,
   SummaryCardTone,
+  TeacherActivityEntry,
+  TeacherActivityTone,
+  TeacherIconName,
+  TeacherQuickActionDefinition,
+  TeacherQuickActionKey,
+  TeacherQuickActionTone,
+  TeacherSummaryCardDefinition,
+  TeacherSummaryCardKey,
+  TeacherSummaryMetrics,
+  TeacherSummaryTarget,
+  TeacherSummaryTone,
 } from './utils';

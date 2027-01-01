@@ -16,6 +16,7 @@ export type PortalStackParamList = {
   Notifications: undefined;
   ParentNotificationPreferences: undefined;
   ParentCommunication: undefined;
+  TeacherCommunication: undefined;
   ParentAttendance: undefined;
   ParentTimetable: undefined;
   ParentLeave: undefined;

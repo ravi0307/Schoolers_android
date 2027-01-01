@@ -50,6 +50,12 @@ FastAPI backend.
   server-filtered feed tabs/search, upcoming events, important notices,
   delivery-channel status and mark-all-read): **complete**. See
   `docs/parent-communication.md`.
+- **Phase 15** — teacher Communication Overview (own-broadcast and
+  notification summary cards, recent broadcasts/notifications, quick actions,
+  merged recent activity feed showing the latest entries regardless of age;
+  the 30-day window applies to the Communication Activity count; broadcast
+  management actions show an informational notice until the native teacher
+  Broadcasts module ships): **complete**. See `docs/teacher-communication.md`.
 - **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
   pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.
@@ -100,6 +106,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/admin-notifications.md` — Phase 12 admin Notifications management
 - `docs/parent-notification-preferences.md` — Phase 13 parent Notification Preferences
 - `docs/parent-communication.md` — Phase 14 parent Communication Overview
+- `docs/teacher-communication.md` — Phase 15 teacher Communication Overview
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules
