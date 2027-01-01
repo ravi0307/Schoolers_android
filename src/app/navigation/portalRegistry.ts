@@ -61,7 +61,7 @@ const PORTALS: Record<PortalKey, PortalDefinition> = {
       {key: 'leave', label: 'Leave', webRoute: '/parent/leave', status: 'implemented', screen: 'ParentLeave'},
       {key: 'barter', label: 'Barter', webRoute: '/parent/barter', status: 'planned'},
       {key: 'gallery', label: 'Gallery', webRoute: '/parent/gallery', status: 'planned'},
-      {key: 'communication', label: 'Communication', webRoute: '/parent/communication', status: 'planned'},
+      {key: 'communication', label: 'Communication', webRoute: '/parent/communication', status: 'implemented', screen: 'ParentCommunication'},
       {key: 'announcements', label: 'Announcements', webRoute: '/parent/announcements', status: 'implemented', screen: 'Announcements'},
       {key: 'notifications', label: 'Notifications', webRoute: '/parent/notifications', status: 'implemented', screen: 'Notifications'},
       {key: 'notification-preferences', label: 'Notification Preferences', webRoute: '/parent/notification-preferences', status: 'implemented', screen: 'ParentNotificationPreferences'},

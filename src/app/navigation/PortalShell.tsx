@@ -41,6 +41,7 @@ function moduleIcon(
       return <Megaphone size={18} color={color} />;
     case 'Notifications':
     case 'ParentNotificationPreferences':
+    case 'ParentCommunication':
     case 'AdminNotifications':
       return <Bell size={18} color={color} />;
     default:

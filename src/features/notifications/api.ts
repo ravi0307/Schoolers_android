@@ -63,10 +63,13 @@ export async function markParentNotificationUnread(
   return data;
 }
 
-export async function markAllParentNotificationsRead(): Promise<MarkAllReadResponse> {
+export async function markAllParentNotificationsRead(
+  params?: QueryParams,
+): Promise<MarkAllReadResponse> {
   const {data} = await apiClient.patch<MarkAllReadResponse>(
     '/parent/notifications/read-all',
     null,
+    params ? {params} : undefined,
   );
   return data;
 }

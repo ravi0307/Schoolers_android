@@ -2,6 +2,7 @@ import React, {useCallback} from 'react';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {useAuth} from '@/app/providers/AuthProvider';
 import {ParentAnnouncementsScreen} from '@/features/announcements';
+import {ParentCommunicationOverviewScreen} from '@/features/communication';
 import {
   AdminNotificationsScreen,
   ParentNotificationPreferencesScreen,
@@ -88,6 +89,10 @@ function PortalStack({
           <Stack.Screen
             name="ParentNotificationPreferences"
             component={ParentNotificationPreferencesScreen}
+          />
+          <Stack.Screen
+            name="ParentCommunication"
+            component={ParentCommunicationOverviewScreen}
           />
           <Stack.Screen
             name="ParentAttendance"
