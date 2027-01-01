@@ -5,6 +5,17 @@
  */
 
 export {AdminBroadcastScreen} from './screens/AdminBroadcastScreen';
+export {TeacherBroadcastsScreen} from './screens/TeacherBroadcastsScreen';
+export type {
+  TeacherBroadcastsNavigation,
+  TeacherBroadcastsRoute,
+  TeacherBroadcastsScreenProps,
+} from './screens/TeacherBroadcastsScreen';
+export {TeacherBroadcastFormSheet} from './components/TeacherBroadcastFormSheet';
+export type {TeacherBroadcastFormSheetProps} from './components/TeacherBroadcastFormSheet';
+export {TeacherBroadcastViewSheet} from './components/TeacherBroadcastViewSheet';
+export type {TeacherBroadcastViewSheetProps} from './components/TeacherBroadcastViewSheet';
+export {BroadcastCategoryIcon} from './components/BroadcastCategoryIcon';
 
 export type {
   BroadcastActor,
@@ -18,6 +29,18 @@ export type {
   BroadcastScope,
   BroadcastSort,
   BroadcastUpdatePayload,
+  TeacherBroadcastClass,
+  TeacherBroadcastDraft,
+  TeacherBroadcastDraftErrors,
+  TeacherBroadcastFilters,
+  TeacherBroadcastFormAction,
+  TeacherBroadcastIconName,
+  TeacherBroadcastKpiKey,
+  TeacherBroadcastSort,
+  TeacherBroadcastSortDir,
+  TeacherBroadcastSortKey,
+  TeacherBroadcastTab,
+  TeacherBroadcastsParams,
   TransportRoute,
 } from './types';
 
@@ -60,3 +83,5 @@ export {
   validateBroadcastDateRange,
   validateBroadcastDraft,
 } from './utils';
+
+export * from './teacherUtils';

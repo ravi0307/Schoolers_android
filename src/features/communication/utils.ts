@@ -5,7 +5,10 @@ import {
   type QueryParams,
 } from '@/shared/communication';
 import {formatCalendarDate, formatDateTime, plainText} from '@/shared/format';
-import type {BroadcastRead} from '@/features/broadcast/types';
+import type {
+  BroadcastRead,
+  TeacherBroadcastsParams,
+} from '@/features/broadcast/types';
 import type {TeacherNotificationRecord} from '@/features/notifications/types';
 import {markAllReadMessage} from '@/features/notifications/utils';
 import type {
@@ -290,9 +293,6 @@ export const TEACHER_RECENT_BROADCASTS_LIMIT = 5;
 export const TEACHER_RECENT_NOTIFICATIONS_LIMIT = 5;
 export const TEACHER_RECENT_ACTIVITY_LIMIT = 4;
 export const TEACHER_ACTIVITY_WINDOW_DAYS = 30;
-
-export const TEACHER_BROADCAST_DEFERRED_MESSAGE =
-  'Broadcast management is not available on Android yet. Use the web portal to create or manage teacher broadcasts.';
 
 const TEACHER_MONTHS_SHORT = [
   'Jan',
@@ -775,4 +775,54 @@ export function teacherQuickActionLabel(
     return 'Sent Broadcasts';
   }
   return 'Create Broadcast';
+}
+
+/** Native navigation destinations mirroring the web TeacherCommunication links. */
+export type TeacherCommunicationDestination =
+  | {screen: 'Notifications'}
+  | {screen: 'TeacherBroadcasts'; params?: TeacherBroadcastsParams};
+
+export function teacherBroadcastDestination(
+  broadcastId: number,
+): TeacherCommunicationDestination {
+  return {
+    screen: 'TeacherBroadcasts',
+    params: {broadcast: broadcastId},
+  };
+}
+
+/** Summary card link mapping (`/teacher/broadcasts?...` / `/teacher/notifications`). */
+export function teacherSummaryDestination(
+  key: TeacherSummaryCardKey,
+): TeacherCommunicationDestination {
+  switch (key) {
+    case 'total_broadcasts':
+    case 'published_broadcasts':
+      return {screen: 'TeacherBroadcasts', params: {tab: 'sent'}};
+    case 'draft_broadcasts':
+      return {screen: 'TeacherBroadcasts', params: {tab: 'drafts'}};
+    case 'communication_activity':
+      return {screen: 'TeacherBroadcasts'};
+    case 'notifications_received':
+    case 'unread_notifications':
+    default:
+      return {screen: 'Notifications'};
+  }
+}
+
+/** Quick action link mapping (create / sent / notifications / drafts). */
+export function teacherQuickActionDestination(
+  key: TeacherQuickActionKey,
+): TeacherCommunicationDestination {
+  switch (key) {
+    case 'create-broadcast':
+      return {screen: 'TeacherBroadcasts', params: {create: true}};
+    case 'sent-broadcasts':
+      return {screen: 'TeacherBroadcasts', params: {tab: 'sent'}};
+    case 'drafts':
+      return {screen: 'TeacherBroadcasts', params: {tab: 'drafts'}};
+    case 'notifications':
+    default:
+      return {screen: 'Notifications'};
+  }
 }

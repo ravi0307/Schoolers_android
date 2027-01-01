@@ -12,7 +12,6 @@ import {useAuthStore} from '@/core/auth/authStore';
 import * as broadcastApi from '@/features/broadcast/api';
 import type {BroadcastRead} from '@/features/broadcast/types';
 import {TeacherCommunicationOverviewScreen} from '@/features/communication/screens/TeacherCommunicationOverviewScreen';
-import {TEACHER_BROADCAST_DEFERRED_MESSAGE} from '@/features/communication/utils';
 import * as notificationsApi from '@/features/notifications/api';
 import type {
   TeacherNotificationListResponse,
@@ -447,58 +446,77 @@ describe('TeacherCommunicationOverviewScreen', () => {
     expect(queryByTestId('teacher-activity-broadcast-3')).toBeNull();
     expect(queryByTestId('teacher-activity-broadcast-4')).toBeNull();
     expect(queryByTestId('teacher-activity-broadcast-5')).toBeNull();
-    expect(queryByTestId('teacher-communication-notice-banner')).toBeNull();
     expect(queryByTestId('teacher-communication-error-banner')).toBeNull();
   });
 
-  it('shows deferred notices for broadcast actions instead of dead links', async () => {
+  it('navigates broadcast actions to TeacherBroadcasts with matching params', async () => {
     mockBaseApis();
     const navigation = {navigate: jest.fn()};
-    const {findByTestId, getByTestId, queryByTestId} = await renderScreen(
-      navigation,
-    );
+    const {findByTestId, getByTestId} = await renderScreen(navigation);
     await findByTestId('teacher-broadcast-row-2');
     await findByTestId('teacher-notification-row-51');
 
-    const deferredActions = [
-      'teacher-header-create-broadcast',
-      'teacher-header-sent-broadcasts',
-      'teacher-header-drafts',
-      'teacher-summary-total_broadcasts',
-      'teacher-summary-published_broadcasts',
-      'teacher-summary-draft_broadcasts',
-      'teacher-summary-communication_activity',
-      'teacher-recent-broadcasts-view-all',
-      'teacher-broadcast-row-2',
-      'teacher-quick-action-create-broadcast',
-      'teacher-quick-action-sent-broadcasts',
-      'teacher-quick-action-drafts',
-      'teacher-activity-broadcast-2',
+    const cases: Array<[string, unknown[]]> = [
+      [
+        'teacher-header-create-broadcast',
+        ['TeacherBroadcasts', {create: true}],
+      ],
+      [
+        'teacher-header-sent-broadcasts',
+        ['TeacherBroadcasts', {tab: 'sent'}],
+      ],
+      [
+        'teacher-header-drafts',
+        ['TeacherBroadcasts', {tab: 'drafts'}],
+      ],
+      [
+        'teacher-summary-total_broadcasts',
+        ['TeacherBroadcasts', {tab: 'sent'}],
+      ],
+      [
+        'teacher-summary-published_broadcasts',
+        ['TeacherBroadcasts', {tab: 'sent'}],
+      ],
+      [
+        'teacher-summary-draft_broadcasts',
+        ['TeacherBroadcasts', {tab: 'drafts'}],
+      ],
+      ['teacher-summary-communication_activity', ['TeacherBroadcasts']],
+      [
+        'teacher-recent-broadcasts-view-all',
+        ['TeacherBroadcasts', {tab: 'sent'}],
+      ],
+      ['teacher-broadcast-row-2', ['TeacherBroadcasts', {broadcast: 2}]],
+      [
+        'teacher-quick-action-create-broadcast',
+        ['TeacherBroadcasts', {create: true}],
+      ],
+      [
+        'teacher-quick-action-sent-broadcasts',
+        ['TeacherBroadcasts', {tab: 'sent'}],
+      ],
+      [
+        'teacher-quick-action-drafts',
+        ['TeacherBroadcasts', {tab: 'drafts'}],
+      ],
+      [
+        'teacher-activity-broadcast-2',
+        ['TeacherBroadcasts', {broadcast: 2}],
+      ],
     ];
 
-    for (const testID of deferredActions) {
+    for (const [testID, expectedCall] of cases) {
       await fireEvent.press(getByTestId(testID));
-      expect(
-        within(getByTestId('teacher-communication-notice-banner')).getByText(
-          TEACHER_BROADCAST_DEFERRED_MESSAGE,
-        ),
-      ).toBeTruthy();
+      expect(navigation.navigate).toHaveBeenLastCalledWith(...expectedCall);
     }
-    expect(navigation.navigate).not.toHaveBeenCalled();
-    expect(queryByTestId('teacher-communication-error-banner')).toBeNull();
+    expect(navigation.navigate).toHaveBeenCalledTimes(cases.length);
   });
 
-  it('navigates all notification actions to the teacher inbox and clears notices', async () => {
+  it('navigates all notification actions to the teacher inbox', async () => {
     mockBaseApis();
     const navigation = {navigate: jest.fn()};
-    const {findByTestId, getByTestId, queryByTestId} = await renderScreen(
-      navigation,
-    );
+    const {findByTestId, getByTestId} = await renderScreen(navigation);
     await findByTestId('teacher-notification-row-51');
-
-    // Show a notice first so navigation clearing it can be verified.
-    await fireEvent.press(getByTestId('teacher-header-create-broadcast'));
-    expect(getByTestId('teacher-communication-notice-banner')).toBeTruthy();
 
     const notificationActions = [
       'teacher-header-notifications',
@@ -513,10 +531,6 @@ describe('TeacherCommunicationOverviewScreen', () => {
     for (const testID of notificationActions) {
       await fireEvent.press(getByTestId(testID));
       expect(navigation.navigate).toHaveBeenLastCalledWith('Notifications');
-      expect(queryByTestId('teacher-communication-notice-banner')).toBeNull();
-      if (testID !== 'teacher-activity-notification-51') {
-        await fireEvent.press(getByTestId('teacher-header-create-broadcast'));
-      }
     }
     expect(
       navigation.navigate.mock.calls.filter(

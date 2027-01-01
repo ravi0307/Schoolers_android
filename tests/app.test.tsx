@@ -309,7 +309,7 @@ describe('App integration', () => {
     expect(await utils.findByText('Notifications')).toBeTruthy();
     expect(utils.getByText('My Profile')).toBeTruthy();
     expect(utils.queryByText('Student Directory')).toBeNull();
-    expect(utils.queryByText('Broadcasts')).toBeNull();
+    expect(await utils.findByText('Broadcasts')).toBeTruthy();
 
     await fireEvent.press(utils.getByText('Notifications'));
 

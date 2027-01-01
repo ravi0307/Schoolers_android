@@ -21,7 +21,10 @@ import {
 } from '@/features/academics';
 import {AdminStudentsScreen} from '@/features/students';
 import {AdminStaffScreen} from '@/features/staff';
-import {AdminBroadcastScreen} from '@/features/broadcast';
+import {
+  AdminBroadcastScreen,
+  TeacherBroadcastsScreen,
+} from '@/features/broadcast';
 import {ParentAttendanceScreen} from '@/features/attendance';
 import {AdminLeaveScreen, ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
@@ -125,6 +128,10 @@ function PortalStack({
           <Stack.Screen
             name="TeacherTimetable"
             component={TeacherTimetableScreen}
+          />
+          <Stack.Screen
+            name="TeacherBroadcasts"
+            component={TeacherBroadcastsScreen}
           />
         </>
       ) : null}
