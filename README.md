@@ -52,12 +52,22 @@ FastAPI backend.
   `docs/parent-communication.md`.
 - **Phase 15** — teacher Communication Overview (own-broadcast and
   notification summary cards, recent broadcasts/notifications, quick actions,
-  merged 30-day activity feed; broadcast management actions show an
-  informational notice until the native teacher Broadcasts module ships):
-  **complete**. See `docs/teacher-communication.md`.
-- **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
-  pending. Every module is tracked as `planned` in
-  `docs/feature-parity.md` until its native screen is implemented.
+  merged 30-day activity feed; broadcast actions navigate to the native
+  Teacher Broadcasts module): **complete**. See
+  `docs/teacher-communication.md`.
+- **Phase 16** — teacher Broadcasts management (sent/drafts/received tabs,
+  summary cards, search/audience/status/sort filters, local pagination,
+  details sheet and create/edit/publish/delete flows with responsibilities
+  gating): **complete**. See `src/features/broadcast/` and
+  `docs/broadcast.md`.
+- **Phase 17** — teacher Marks & Examinations (Overview/Examinations/
+  Corrections/Results & Analytics dashboard, examination/result filters,
+  session mark entry with save/submit/review, correction requests and student
+  result details; CSV/report-card/bulk-import flows deferred with documented
+  notices): **complete**. See `docs/teacher-marks.md`.
+- **Phase 10+** — remaining role portal modules (fees, routes, …): pending.
+  Every module is tracked as `planned` in `docs/feature-parity.md` until its
+  native screen is implemented.
 
 ## Quick start
 
@@ -106,6 +116,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/parent-notification-preferences.md` — Phase 13 parent Notification Preferences
 - `docs/parent-communication.md` — Phase 14 parent Communication Overview
 - `docs/teacher-communication.md` — Phase 15 teacher Communication Overview
+- `docs/teacher-marks.md` — Phase 17 teacher Marks & Examinations
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

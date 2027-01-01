@@ -1,6 +1,13 @@
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
-import {Bell, Home, LayoutGrid, Megaphone, UserRound} from 'lucide-react-native';
+import {
+  Bell,
+  GraduationCap,
+  Home,
+  LayoutGrid,
+  Megaphone,
+  UserRound,
+} from 'lucide-react-native';
 import {useAuth} from '@/app/providers/AuthProvider';
 import {resolveMediaUrl} from '@/core/api/client';
 import {displayNameForUser} from '@/core/auth/authTypes';
@@ -46,6 +53,8 @@ function moduleIcon(
     case 'ParentCommunication':
     case 'AdminNotifications':
       return <Bell size={18} color={color} />;
+    case 'TeacherMarks':
+      return <GraduationCap size={18} color={color} />;
     default:
       return <LayoutGrid size={18} color={color} />;
   }
@@ -77,8 +86,9 @@ export function PortalShell({
     user.role,
     user.features,
   );
-  const activeModule = availableModules.find(
-    module => module.screen === activeRoute,
+  const activeModule = availableModules.find(module =>
+    module.screen === activeRoute ||
+    (module.screen === 'TeacherMarks' && activeRoute === 'TeacherMarksEntry'),
   );
   const isHomeActive = !activeModule;
   const headerTitle = activeModule?.label ?? portal.homeTitle;

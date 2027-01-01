@@ -76,7 +76,7 @@ const PORTALS: Record<PortalKey, PortalDefinition> = {
       {key: 'classes', label: 'Classes', webRoute: '/teacher/classes', status: 'planned'},
       {key: 'students', label: 'Student Directory', webRoute: '/teacher/students', status: 'planned'},
       {key: 'attendance', label: 'Attendance', webRoute: '/teacher/academics/attendance', status: 'implemented', screen: 'TeacherAttendance'},
-      {key: 'marks', label: 'Marks & Examinations', webRoute: '/teacher/academics/marks', status: 'planned'},
+      {key: 'marks', label: 'Marks & Examinations', webRoute: '/teacher/academics/marks', status: 'implemented', screen: 'TeacherMarks'},
       {key: 'timetable', label: 'Timetable', webRoute: '/teacher/timetable', status: 'implemented', screen: 'TeacherTimetable'},
       {key: 'broadcasts', label: 'Broadcasts', webRoute: '/teacher/broadcasts', status: 'implemented', screen: 'TeacherBroadcasts'},
       {key: 'communication', label: 'Communication', webRoute: '/teacher/communication', status: 'implemented', screen: 'TeacherCommunication'},

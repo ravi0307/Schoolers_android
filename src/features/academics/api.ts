@@ -1,5 +1,6 @@
 import {apiClient} from '@/core/api/client';
 import type {
+  AcademicPeriod,
   AcademicYear,
   ClassCreatePayload,
   ClassSubject,
@@ -7,6 +8,8 @@ import type {
   Holiday,
   HolidayConflicts,
   HolidayCreatePayload,
+  ExaminationType,
+  GradeLevel,
   HolidayUpdatePayload,
   SchoolClass,
   StudentsPage,
@@ -122,4 +125,20 @@ export function listTeachers(): Promise<TeacherRead[]> {
 
 export function listAcademicYears(): Promise<AcademicYear[]> {
   return apiClient.get<AcademicYear[]>('/academic-years').then(r => r.data);
+}
+
+export function listAcademicPeriods(yearId: number): Promise<AcademicPeriod[]> {
+  return apiClient
+    .get<AcademicPeriod[]>('/academic-periods', {params: {year_id: yearId}})
+    .then(r => r.data);
+}
+
+export function listExaminationTypes(): Promise<ExaminationType[]> {
+  return apiClient.get<ExaminationType[]>('/examination-types').then(r => r.data);
+}
+
+export function listGradeLevels(scaleId: number): Promise<GradeLevel[]> {
+  return apiClient
+    .get<GradeLevel[]>(`/grade-scales/${scaleId}/levels`)
+    .then(r => r.data);
 }

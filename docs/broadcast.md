@@ -124,9 +124,11 @@ non-matching target ids; edit sends only `{message}` (trimmed).
 - Broadcast attachments (list/view/upload/delete) are deferred — the Android
   editor is plain multiline text rather than the web rich-text editor, so
   legacy HTML is flattened for previews, details and edit drafts.
-- The teacher and pilot broadcast pages are separate modules and remain
-  `planned`; Phase 11 covers the admin / sub-admin Broadcast module.
-- Marks, fees, routes and other role portal modules remain `planned` for later
+- The teacher Broadcasts module ships in Phase 16
+  (`src/features/broadcast/screens/TeacherBroadcastsScreen.tsx`,
+  `teacherUtils.ts`); the pilot broadcast page remains `planned`. Phase 11
+  covers the admin / sub-admin Broadcast module.
+- Fees, routes and other role portal modules remain `planned` for later
   phases.
 
 ## Key testIDs
