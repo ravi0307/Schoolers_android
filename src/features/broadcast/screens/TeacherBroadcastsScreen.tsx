@@ -47,6 +47,7 @@ import {useClasses} from '@/features/academics';
 import {useMyTeacherResponsibilities} from '@/features/attendance';
 import {FormBanner, type FormBannerTone} from '@/shared/components/FormBanner';
 import {BroadcastCategoryIcon} from '../components/BroadcastCategoryIcon';
+import {LookupErrorNotice} from '../components/LookupErrorNotice';
 import {TeacherBroadcastFormSheet} from '../components/TeacherBroadcastFormSheet';
 import {TeacherBroadcastViewSheet} from '../components/TeacherBroadcastViewSheet';
 import {useBroadcastFeed, useDeleteBroadcast} from '../hooks';
@@ -204,6 +205,22 @@ export function TeacherBroadcastsScreen({
   const canSchoolBroadcast = teacherCanSchoolBroadcast(
     responsibilitiesQuery.data,
   );
+
+  // A lookup is unavailable only when its request failed and no cached data
+  // exists; cached lookup data stays visible after a background refetch
+  // failure.
+  const classesUnavailable =
+    classesQuery.isError && classesQuery.data === undefined;
+  const responsibilitiesUnavailable =
+    responsibilitiesQuery.isError && responsibilitiesQuery.data === undefined;
+  const classesLookupError = classesUnavailable
+    ? `Could not load classes: ${apiErrorMessage(classesQuery.error)}`
+    : null;
+  const responsibilitiesLookupError = responsibilitiesUnavailable
+    ? `Could not load teacher responsibilities: ${apiErrorMessage(
+        responsibilitiesQuery.error,
+      )}`
+    : null;
 
   const {posted: ownBroadcasts, received: receivedBroadcasts} = useMemo(
     () => splitBroadcastsByAuthor(allBroadcasts, user),
@@ -493,6 +510,29 @@ export function TeacherBroadcastsScreen({
               tone={notice.tone}
               message={notice.message}
             />
+          </View>
+        ) : null}
+
+        {classesLookupError || responsibilitiesLookupError ? (
+          <View
+            testID="teacher-broadcast-lookup-errors"
+            style={{gap: spacing.space2, marginBottom: spacing.space3}}>
+            {classesLookupError ? (
+              <LookupErrorNotice
+                testID="teacher-broadcast-classes-error"
+                message={classesLookupError}
+                retryLabel="Retry classes"
+                onRetry={() => void classesQuery.refetch()}
+              />
+            ) : null}
+            {responsibilitiesLookupError ? (
+              <LookupErrorNotice
+                testID="teacher-broadcast-responsibilities-error"
+                message={responsibilitiesLookupError}
+                retryLabel="Retry responsibilities"
+                onRetry={() => void responsibilitiesQuery.refetch()}
+              />
+            ) : null}
           </View>
         ) : null}
 
@@ -1036,6 +1076,12 @@ export function TeacherBroadcastsScreen({
           broadcast={formState.mode === 'edit' ? formState.broadcast : null}
           classes={allowedClasses}
           canSchoolBroadcast={canSchoolBroadcast}
+          classesLoading={classesQuery.isPending}
+          responsibilitiesLoading={responsibilitiesQuery.isPending}
+          classesError={classesLookupError}
+          responsibilitiesError={responsibilitiesLookupError}
+          onRetryClasses={() => void classesQuery.refetch()}
+          onRetryResponsibilities={() => void responsibilitiesQuery.refetch()}
           onClose={() => setFormState(null)}
           onSaved={handleFormSaved}
         />

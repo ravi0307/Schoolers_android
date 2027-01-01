@@ -305,13 +305,18 @@ export function teacherBroadcastDateParts(
   return {date, time};
 }
 
-/** Plain-message word/character counters shown under the editor. */
+/**
+ * Plain-message word/character counters shown under the editor.
+ *
+ * The native editor edits plain text directly, so counters use the message
+ * as-is (trimmed) instead of stripping HTML-like content.
+ */
 export function teacherBroadcastMessageStats(value?: string | null): {
   plain: string;
   words: number;
   characters: number;
 } {
-  const plain = richTextToPlainText(value).trim();
+  const plain = (value ?? '').trim();
   const words = plain ? plain.split(/\s+/).length : 0;
   return {plain, words, characters: plain.length};
 }
@@ -578,7 +583,7 @@ export function validateTeacherBroadcastDraft(
   if (draft.title.trim().length > TEACHER_BROADCAST_MAX_TITLE_LENGTH) {
     return {title: 'The title must be 200 characters or fewer.'};
   }
-  if (!richTextToPlainText(draft.message).trim()) {
+  if (!draft.message.trim()) {
     return {message: 'Enter a message for your audience.'};
   }
   if (

@@ -270,6 +270,12 @@ describe('teacher broadcast utils', () => {
       words: 0,
       characters: 0,
     });
+    // The native editor stores plain text; HTML-like content is preserved.
+    expect(teacherBroadcastMessageStats('<worksheet>')).toEqual({
+      plain: '<worksheet>',
+      words: 1,
+      characters: 11,
+    });
   });
 
   it('formats date parts and attachment sizes', () => {
@@ -614,6 +620,12 @@ describe('teacher broadcast utils', () => {
     expect(
       validateTeacherBroadcastDraft({...draft, message: '   '}, context),
     ).toEqual({message: 'Enter a message for your audience.'});
+    expect(
+      validateTeacherBroadcastDraft(
+        {...draft, message: '<worksheet>'},
+        context,
+      ),
+    ).toEqual({});
     expect(
       validateTeacherBroadcastDraft({...draft, classId: ''}, context),
     ).toEqual({classId: 'Choose a class that you are assigned to.'});

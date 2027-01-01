@@ -10,6 +10,7 @@ import {
   useTheme,
 } from '@/design-system';
 import {FormBanner} from '@/shared/components/FormBanner';
+import {LookupErrorNotice} from './LookupErrorNotice';
 import {useCreateBroadcast, useUpdateBroadcast} from '../hooks';
 import type {
   BroadcastRead,
@@ -48,6 +49,12 @@ export interface TeacherBroadcastFormSheetProps {
   /** Classes the signed-in teacher is assigned to. */
   classes: ReadonlyArray<TeacherBroadcastClass>;
   canSchoolBroadcast: boolean;
+  classesLoading?: boolean;
+  responsibilitiesLoading?: boolean;
+  classesError?: string | null;
+  responsibilitiesError?: string | null;
+  onRetryClasses?: () => void;
+  onRetryResponsibilities?: () => void;
   onClose: () => void;
   onSaved: (action: TeacherBroadcastFormAction, message: string) => void;
 }
@@ -57,6 +64,12 @@ export function TeacherBroadcastFormSheet({
   broadcast,
   classes,
   canSchoolBroadcast,
+  classesLoading = false,
+  responsibilitiesLoading = false,
+  classesError = null,
+  responsibilitiesError = null,
+  onRetryClasses,
+  onRetryResponsibilities,
   onClose,
   onSaved,
 }: TeacherBroadcastFormSheetProps): React.JSX.Element {
@@ -298,6 +311,29 @@ export function TeacherBroadcastFormSheet({
             />
           ) : null}
 
+          {classesError || responsibilitiesError ? (
+            <View
+              testID="teacher-broadcast-form-lookup-errors"
+              style={{gap: spacing.space2}}>
+              {classesError ? (
+                <LookupErrorNotice
+                  testID="teacher-broadcast-form-classes-error"
+                  message={classesError}
+                  retryLabel="Retry classes"
+                  onRetry={onRetryClasses}
+                />
+              ) : null}
+              {responsibilitiesError ? (
+                <LookupErrorNotice
+                  testID="teacher-broadcast-form-responsibilities-error"
+                  message={responsibilitiesError}
+                  retryLabel="Retry responsibilities"
+                  onRetry={onRetryResponsibilities}
+                />
+              ) : null}
+            </View>
+          ) : null}
+
           <View style={{gap: spacing.space3}}>
             <Text
               style={{
@@ -423,17 +459,42 @@ export function TeacherBroadcastFormSheet({
               </Text>
             ) : null}
             {draft.scope === 'class' ? (
-              <SchoolersDropdown
-                testID="teacher-broadcast-form-class"
-                label="Select Classes / Sections"
-                required
-                value={draft.classId}
-                options={classOptions}
-                onChange={value => updateField('classId', value)}
-                placeholder="Choose a class or section"
-                error={errors.classId}
-                disabled={isSaving || isEdit || classOptions.length === 0}
-              />
+              <>
+                <SchoolersDropdown
+                  testID="teacher-broadcast-form-class"
+                  label="Select Classes / Sections"
+                  required
+                  value={draft.classId}
+                  options={classOptions}
+                  onChange={value => updateField('classId', value)}
+                  placeholder="Choose a class or section"
+                  error={errors.classId}
+                  disabled={isSaving || isEdit || classOptions.length === 0}
+                />
+                {!classesError &&
+                !responsibilitiesError &&
+                (classesLoading || responsibilitiesLoading) ? (
+                  <Text
+                    testID="teacher-broadcast-form-classes-loading"
+                    style={{
+                      color: colors.textMuted,
+                      fontSize: typography.sizes.meta,
+                    }}>
+                    Loading assigned classes…
+                  </Text>
+                ) : null}
+                {!classesError &&
+                !responsibilitiesError &&
+                !classesLoading &&
+                !responsibilitiesLoading &&
+                classOptions.length === 0 ? (
+                  <FormBanner
+                    testID="teacher-broadcast-form-no-classes"
+                    tone="info"
+                    message="No classes are assigned to your teacher account yet. Ask your school admin to assign classes before creating a class broadcast."
+                  />
+                ) : null}
+              </>
             ) : null}
             <View
               testID="teacher-broadcast-form-audience-summary"
