@@ -12,7 +12,8 @@ etc.); no new native dependencies were added.
 |---|---|
 | `screens/TeacherCommunicationOverviewScreen.tsx` | Header actions, summary cards, recent broadcasts, recent notifications, quick actions and merged recent activity |
 | `utils.ts` | Teacher summary/quick-action definitions, query bag, status/audience labels, compact dates, snippets, owned-broadcast filters, activity count/merge helpers and summary-value formatting |
-| `hooks.ts` | Reuses the broadcast and notification modules' hooks (`useBroadcastFeed`, `useTeacherNotifications`, `useTeacherUnreadCount`) |
+| `src/features/broadcast/hooks.ts` | Reused hook: `useBroadcastFeed` |
+| `src/features/notifications/hooks.ts` | Reused hooks: `useTeacherNotifications`, `useTeacherUnreadCount` |
 
 ## Endpoints reused
 
@@ -45,8 +46,8 @@ its own broadcasts and notification inbox.
     days and not in the future. When the notification page has exactly 100
     rows, the note reads `In the last 30 days (may be more)` like the web page.
   - While loading, broadcast cards and activity show `—`; Notifications
-    Received shows `—` until the list resolves; Unread Notifications falls back
-    to `0`.
+    Received and Unread Notifications show `—` until their queries resolve
+    successfully, and also show `—` if those queries fail without cached data.
   - Broadcast-target cards show the deferred-feature notice; notification cards
     open the teacher Notifications screen.
 - **Recent Broadcasts**: the teacher's own broadcasts sorted by `created_at`
@@ -65,13 +66,21 @@ its own broadcasts and notification inbox.
 - **Recent Communication Activity**: up to four newest merged entries from the
   teacher's own broadcasts (`Draft saved` / `Broadcast published`) and
   notifications (`Notification received`), with web category tone/icon rules
-  and compact timestamps. Notification entries navigate to Notifications;
-  broadcast entries show the deferred-feature notice.
+  and compact timestamps. This feed shows the latest entries regardless of age
+  (matching the web page); the 30-day window applies only to the Communication
+  Activity count. Notification entries navigate to Notifications; broadcast
+  entries show the deferred-feature notice.
 - **Loading / error / empty / notice states**: independent loaders for recent
   broadcasts, recent notifications and recent activity; a single top-level
   error banner using the first available API message (broadcasts before
-  notifications), mirroring the web `ErrorBanner`; web-copy empty states
-  (`No broadcasts yet`, `You're all caught up`, `No recent activity`); and a
+  notifications, then unread count), mirroring the web `ErrorBanner`; a failed
+  unread-count request shows `—` instead of a confirmed zero and is included in
+  the error banner. Sections whose query failed with no cached data show an
+  unavailable error inside the card (instead of an empty state or zero totals)
+  and their dependent summary/quick-action counts show `—`; cached data stays
+  visible after a background refetch failure and other loaded sections render
+  normally. Web-copy empty states (`No broadcasts yet`, `You're all caught up`,
+  `No recent activity`) appear only for successful empty responses, plus a
   `FormBanner` info notice for deferred broadcast management actions.
 
 ## Deferred features

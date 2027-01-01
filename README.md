@@ -52,9 +52,10 @@ FastAPI backend.
   `docs/parent-communication.md`.
 - **Phase 15** — teacher Communication Overview (own-broadcast and
   notification summary cards, recent broadcasts/notifications, quick actions,
-  merged 30-day activity feed; broadcast management actions show an
-  informational notice until the native teacher Broadcasts module ships):
-  **complete**. See `docs/teacher-communication.md`.
+  merged recent activity feed showing the latest entries regardless of age;
+  the 30-day window applies to the Communication Activity count; broadcast
+  management actions show an informational notice until the native teacher
+  Broadcasts module ships): **complete**. See `docs/teacher-communication.md`.
 - **Phase 10+** — remaining role portal modules (marks, fees, routes, …):
   pending. Every module is tracked as `planned` in
   `docs/feature-parity.md` until its native screen is implemented.

@@ -152,7 +152,7 @@ export function TeacherCommunicationOverviewScreen({
   const notifications =
     notificationsQuery.data?.items ?? EMPTY_NOTIFICATIONS;
   const notificationTotal = notificationsQuery.data?.total ?? null;
-  const unreadCount = unreadCountQuery.data?.count ?? 0;
+  const unreadCount = unreadCountQuery.data?.count ?? null;
 
   const myBroadcasts = useMemo(
     () => splitBroadcastsByAuthor(allBroadcasts, user).posted,
@@ -181,6 +181,16 @@ export function TeacherCommunicationOverviewScreen({
 
   const broadcastsLoading = broadcastsQuery.isPending;
   const notificationsLoading = notificationsQuery.isPending;
+  const unreadCountLoading = unreadCountQuery.isPending;
+
+  // A section is unavailable only when its request failed and no cached data
+  // exists; a background refetch failure keeps cached data visible.
+  const broadcastsUnavailable =
+    broadcastsQuery.isError && broadcastsQuery.data === undefined;
+  const notificationsUnavailable =
+    notificationsQuery.isError && notificationsQuery.data === undefined;
+  const unreadCountUnavailable =
+    unreadCountQuery.isError && unreadCountQuery.data === undefined;
 
   const broadcastsError = broadcastsQuery.error
     ? apiErrorMessage(broadcastsQuery.error)
@@ -188,7 +198,11 @@ export function TeacherCommunicationOverviewScreen({
   const notificationsError = notificationsQuery.error
     ? apiErrorMessage(notificationsQuery.error)
     : null;
-  const loadError = broadcastsError ?? notificationsError;
+  const unreadCountError = unreadCountQuery.error
+    ? apiErrorMessage(unreadCountQuery.error)
+    : null;
+  const loadError =
+    broadcastsError ?? notificationsError ?? unreadCountError;
 
   const showDeferredNotice = () => {
     setNotice({tone: 'info', message: TEACHER_BROADCAST_DEFERRED_MESSAGE});
@@ -217,16 +231,24 @@ export function TeacherCommunicationOverviewScreen({
       activityCount,
       broadcastsLoading,
       notificationsLoading,
+      broadcastsUnavailable,
+      notificationsUnavailable,
+      unreadCountLoading,
+      unreadCountUnavailable,
     }),
     [
       activityCount,
       broadcastsLoading,
+      broadcastsUnavailable,
       drafts.length,
       myBroadcasts.length,
       notificationTotal,
       notificationsLoading,
+      notificationsUnavailable,
       published.length,
       unreadCount,
+      unreadCountLoading,
+      unreadCountUnavailable,
     ],
   );
 
@@ -553,7 +575,13 @@ export function TeacherCommunicationOverviewScreen({
               <ArrowRight size={15} color={colors.primary} />
             </Pressable>
           </View>
-          {broadcastsLoading ? (
+          {broadcastsUnavailable ? (
+            <FormBanner
+              testID="teacher-recent-broadcasts-error"
+              message="Recent broadcasts unavailable"
+              tone="error"
+            />
+          ) : broadcastsLoading ? (
             <SchoolersLoader
               testID="teacher-recent-broadcasts-loading"
               label="Loading recent broadcasts"
@@ -602,7 +630,13 @@ export function TeacherCommunicationOverviewScreen({
               <ArrowRight size={15} color={colors.primary} />
             </Pressable>
           </View>
-          {notificationsLoading ? (
+          {notificationsUnavailable ? (
+            <FormBanner
+              testID="teacher-recent-notifications-error"
+              message="Recent notifications unavailable"
+              tone="error"
+            />
+          ) : notificationsLoading ? (
             <SchoolersLoader
               testID="teacher-recent-notifications-loading"
               label="Loading recent notifications"
@@ -641,7 +675,7 @@ export function TeacherCommunicationOverviewScreen({
               const tone = TONE_PALETTE[action.tone];
               const label = teacherQuickActionLabel(action.key, {
                 unreadCount,
-                draftCount: drafts.length,
+                draftCount: broadcastsUnavailable ? null : drafts.length,
               });
               return (
                 <Pressable
@@ -694,7 +728,13 @@ export function TeacherCommunicationOverviewScreen({
               Recent Communication Activity
             </Text>
           </View>
-          {broadcastsLoading || notificationsLoading ? (
+          {broadcastsUnavailable || notificationsUnavailable ? (
+            <FormBanner
+              testID="teacher-recent-activity-error"
+              message="Recent activity unavailable"
+              tone="error"
+            />
+          ) : broadcastsLoading || notificationsLoading ? (
             <SchoolersLoader
               testID="teacher-recent-activity-loading"
               label="Loading recent activity"

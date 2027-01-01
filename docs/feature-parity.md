@@ -94,8 +94,9 @@ Overview dashboard for the teacher portal: own-broadcast and notification
 summary cards, recent broadcasts and notifications, quick actions (the
 Notifications action opens the native teacher inbox while Create / Sent /
 Drafts show a documented deferred-feature notice until native teacher
-Broadcast management ships) and a merged 30-day activity feed; see
-`docs/teacher-communication.md`.
+Broadcast management ships) and a merged recent activity feed showing the
+latest entries (the 30-day window applies to the Communication Activity
+count only); see `docs/teacher-communication.md`.
 
 ## Parent portal (home: Home)
 

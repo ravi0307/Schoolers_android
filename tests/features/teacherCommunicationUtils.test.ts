@@ -438,6 +438,55 @@ describe('teacher communication utils', () => {
         notificationsTotal: null,
       }),
     ).toBe('—');
+
+    // Failed queries without cached data show unavailable placeholders.
+    const broadcastsUnavailable = {...base, broadcastsUnavailable: true};
+    expect(
+      teacherSummaryValue('total_broadcasts', broadcastsUnavailable),
+    ).toBe('—');
+    expect(
+      teacherSummaryValue('published_broadcasts', broadcastsUnavailable),
+    ).toBe('—');
+    expect(
+      teacherSummaryValue('draft_broadcasts', broadcastsUnavailable),
+    ).toBe('—');
+    expect(
+      teacherSummaryValue('notifications_received', broadcastsUnavailable),
+    ).toBe(12);
+    expect(
+      teacherSummaryValue('communication_activity', broadcastsUnavailable),
+    ).toBe('—');
+
+    const notificationsUnavailable = {
+      ...base,
+      notificationsUnavailable: true,
+    };
+    expect(
+      teacherSummaryValue(
+        'notifications_received',
+        notificationsUnavailable,
+      ),
+    ).toBe('—');
+    expect(
+      teacherSummaryValue('unread_notifications', notificationsUnavailable),
+    ).toBe(2);
+    expect(
+      teacherSummaryValue('communication_activity', notificationsUnavailable),
+    ).toBe('—');
+
+    expect(
+      teacherSummaryValue('unread_notifications', {
+        ...base,
+        unreadCountLoading: true,
+      }),
+    ).toBe('—');
+    expect(
+      teacherSummaryValue('unread_notifications', {
+        ...base,
+        unreadCountUnavailable: true,
+      }),
+    ).toBe('—');
+
     expect(teacherSummaryValue('unread_notifications', {})).toBe(0);
     expect(teacherSummaryValue('total_broadcasts', {})).toBe(0);
     expect(teacherSummaryValue('communication_activity', {})).toBe(0);
@@ -461,9 +510,15 @@ describe('teacher communication utils', () => {
       teacherQuickActionLabel('notifications', {unreadCount: 3}),
     ).toBe('Notifications (3)');
     expect(teacherQuickActionLabel('notifications')).toBe('Notifications (0)');
+    expect(
+      teacherQuickActionLabel('notifications', {unreadCount: null}),
+    ).toBe('Notifications (—)');
     expect(teacherQuickActionLabel('drafts', {draftCount: 2})).toBe(
       'Drafts (2)',
     );
     expect(teacherQuickActionLabel('drafts')).toBe('Drafts (0)');
+    expect(teacherQuickActionLabel('drafts', {draftCount: null})).toBe(
+      'Drafts (—)',
+    );
   });
 });

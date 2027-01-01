@@ -255,7 +255,7 @@ describe('TeacherCommunicationOverviewScreen', () => {
     ).toBe('—');
     expect(
       getByTestId('teacher-summary-unread_notifications-value').props.children,
-    ).toBe(0);
+    ).toBe('—');
     expect(
       getByTestId('teacher-summary-communication_activity-value').props
         .children,
@@ -266,7 +266,7 @@ describe('TeacherCommunicationOverviewScreen', () => {
     expect(getByTestId('teacher-recent-activity-loading')).toBeTruthy();
     expect(
       within(getByTestId('teacher-quick-action-notifications')).getByText(
-        'Notifications (0)',
+        'Notifications (—)',
       ),
     ).toBeTruthy();
     expect(
@@ -525,7 +525,7 @@ describe('TeacherCommunicationOverviewScreen', () => {
     ).toHaveLength(notificationActions.length);
   });
 
-  it('shows the broadcast error banner and empty states', async () => {
+  it('shows the broadcast error banner and section unavailable states', async () => {
     jest
       .spyOn(broadcastApi, 'listBroadcasts')
       .mockRejectedValue(new Error('Broadcasts unavailable'));
@@ -536,29 +536,53 @@ describe('TeacherCommunicationOverviewScreen', () => {
       .spyOn(notificationsApi, 'getTeacherUnreadCount')
       .mockResolvedValue({count: 0});
 
-    const {findByText, getByText, getByTestId} = await renderScreen();
+    const {findByText, getByText, getByTestId, queryByTestId} =
+      await renderScreen();
 
     expect(await findByText('Broadcasts unavailable')).toBeTruthy();
     expect(getByTestId('teacher-communication-error-banner')).toBeTruthy();
 
-    expect(await findByText('No broadcasts yet')).toBeTruthy();
+    // Broadcast and activity sections are unavailable instead of showing
+    // misleading empty states.
     expect(
-      getByText(
-        'Create an announcement for a class you teach or your school, when authorized.',
-      ),
+      await findByText('Recent broadcasts unavailable'),
     ).toBeTruthy();
+    expect(getByTestId('teacher-recent-broadcasts-error')).toBeTruthy();
+    expect(queryByTestId('teacher-recent-broadcasts-empty')).toBeNull();
+    expect(await findByText('Recent activity unavailable')).toBeTruthy();
+    expect(getByTestId('teacher-recent-activity-error')).toBeTruthy();
+    expect(queryByTestId('teacher-recent-activity-empty')).toBeNull();
+
+    // Notifications loaded successfully (empty), so its empty state remains.
     expect(await findByText("You're all caught up")).toBeTruthy();
     expect(
       getByText('New notices for your teacher account will appear here.'),
     ).toBeTruthy();
-    expect(await findByText('No recent activity')).toBeTruthy();
+
+    // Dependent counts show unavailable placeholders, not zero.
     expect(
-      getByText('Your broadcasts and notifications will appear here.'),
+      within(getByTestId('teacher-summary-total_broadcasts')).getByText('—'),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-summary-published_broadcasts')).getByText(
+        '—',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-summary-draft_broadcasts')).getByText('—'),
+    ).toBeTruthy();
+    expect(
+      within(
+        getByTestId('teacher-summary-communication_activity'),
+      ).getByText('—'),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-quick-action-drafts')).getByText(
+        'Drafts (—)',
+      ),
     ).toBeTruthy();
 
-    expect(
-      within(getByTestId('teacher-summary-total_broadcasts')).getByText('0'),
-    ).toBeTruthy();
+    // Notifications counts still reflect the successful response.
     expect(
       within(
         getByTestId('teacher-summary-notifications_received'),
@@ -582,23 +606,89 @@ describe('TeacherCommunicationOverviewScreen', () => {
       .spyOn(notificationsApi, 'getTeacherUnreadCount')
       .mockResolvedValue({count: 1});
 
-    const {findByText, findByTestId, getByText, getByTestId} =
+    const {findByText, findByTestId, getByTestId, queryByTestId} =
       await renderScreen();
 
     expect(await findByText('Notifications unavailable')).toBeTruthy();
     expect(await findByTestId('teacher-broadcast-row-1')).toBeTruthy();
-    expect(await findByText("You're all caught up")).toBeTruthy();
+
+    // Notifications and activity sections are unavailable (not empty states).
+    expect(
+      await findByText('Recent notifications unavailable'),
+    ).toBeTruthy();
+    expect(getByTestId('teacher-recent-notifications-error')).toBeTruthy();
+    expect(queryByTestId('teacher-recent-notifications-empty')).toBeNull();
+    expect(await findByText('Recent activity unavailable')).toBeTruthy();
+    expect(getByTestId('teacher-recent-activity-error')).toBeTruthy();
+    expect(queryByTestId('teacher-recent-activity-empty')).toBeNull();
+
     expect(
       within(
         getByTestId('teacher-summary-notifications_received'),
       ).getByText('—'),
     ).toBeTruthy();
     expect(
+      within(
+        getByTestId('teacher-summary-communication_activity'),
+      ).getByText('—'),
+    ).toBeTruthy();
+    // Unread count endpoint succeeded independently of the notification list.
+    expect(
       within(getByTestId('teacher-summary-unread_notifications')).getByText(
         '1',
       ),
     ).toBeTruthy();
-    expect(getByText('Notifications (1)')).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-quick-action-notifications')).getByText(
+        'Notifications (1)',
+      ),
+    ).toBeTruthy();
+    // Broadcast counts remain visible because broadcasts loaded successfully.
+    expect(
+      within(getByTestId('teacher-summary-total_broadcasts')).getByText('1'),
+    ).toBeTruthy();
+  });
+
+  it('shows the unread-count failure in the error banner and unavailable placeholder', async () => {
+    jest
+      .spyOn(broadcastApi, 'listBroadcasts')
+      .mockResolvedValue([makeBroadcast()]);
+    jest
+      .spyOn(notificationsApi, 'getTeacherNotifications')
+      .mockResolvedValue(listResponse(NOTIFICATIONS, {total: 8}));
+    jest
+      .spyOn(notificationsApi, 'getTeacherUnreadCount')
+      .mockRejectedValue(new Error('Unread count unavailable'));
+
+    const {findByText, findByTestId, getByTestId} = await renderScreen();
+
+    expect(await findByText('Unread count unavailable')).toBeTruthy();
+    expect(getByTestId('teacher-communication-error-banner')).toBeTruthy();
+    // The notification list still rendered normally.
+    expect(await findByTestId('teacher-notification-row-51')).toBeTruthy();
+    expect(
+      within(
+        getByTestId('teacher-summary-notifications_received'),
+      ).getByText('8'),
+    ).toBeTruthy();
+    // Failed unread count shows unavailable instead of a confirmed zero.
+    expect(
+      within(getByTestId('teacher-summary-unread_notifications')).getByText(
+        '—',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(getByTestId('teacher-quick-action-notifications')).getByText(
+        'Notifications (—)',
+      ),
+    ).toBeTruthy();
+    // Activity does not depend on the unread count endpoint
+    // (1 recent broadcast + 2 recent notifications).
+    expect(
+      within(
+        getByTestId('teacher-summary-communication_activity'),
+      ).getByText('3'),
+    ).toBeTruthy();
   });
 
   it('warns when the notification page is capped at 100 rows', async () => {

@@ -454,6 +454,10 @@ export interface TeacherSummaryMetrics {
   activityCount?: number | null;
   broadcastsLoading?: boolean;
   notificationsLoading?: boolean;
+  broadcastsUnavailable?: boolean;
+  notificationsUnavailable?: boolean;
+  unreadCountLoading?: boolean;
+  unreadCountUnavailable?: boolean;
 }
 
 export type TeacherActivityTone = 'purple' | 'green' | 'amber' | 'blue';
@@ -721,19 +725,30 @@ export function teacherSummaryValue(
 ): number | string {
   switch (key) {
     case 'total_broadcasts':
-      return metrics.broadcastsLoading ? '—' : metrics.totalBroadcasts ?? 0;
+      return metrics.broadcastsLoading || metrics.broadcastsUnavailable
+        ? '—'
+        : metrics.totalBroadcasts ?? 0;
     case 'published_broadcasts':
-      return metrics.broadcastsLoading ? '—' : metrics.publishedBroadcasts ?? 0;
+      return metrics.broadcastsLoading || metrics.broadcastsUnavailable
+        ? '—'
+        : metrics.publishedBroadcasts ?? 0;
     case 'draft_broadcasts':
-      return metrics.broadcastsLoading ? '—' : metrics.draftBroadcasts ?? 0;
+      return metrics.broadcastsLoading || metrics.broadcastsUnavailable
+        ? '—'
+        : metrics.draftBroadcasts ?? 0;
     case 'notifications_received':
-      return metrics.notificationsLoading
+      return metrics.notificationsLoading || metrics.notificationsUnavailable
         ? '—'
         : metrics.notificationsTotal ?? '—';
     case 'unread_notifications':
-      return metrics.unreadNotifications ?? 0;
+      return metrics.unreadCountLoading || metrics.unreadCountUnavailable
+        ? '—'
+        : metrics.unreadNotifications ?? 0;
     case 'communication_activity':
-      return metrics.broadcastsLoading || metrics.notificationsLoading
+      return metrics.broadcastsLoading ||
+        metrics.notificationsLoading ||
+        metrics.broadcastsUnavailable ||
+        metrics.notificationsUnavailable
         ? '—'
         : metrics.activityCount ?? 0;
   }
@@ -745,10 +760,16 @@ export function teacherQuickActionLabel(
   counts: {unreadCount?: number | null; draftCount?: number | null} = {},
 ): string {
   if (key === 'notifications') {
-    return `Notifications (${counts.unreadCount ?? 0})`;
+    // An explicit null means the count is unavailable (loading or failed),
+    // unlike an omitted count which defaults to zero.
+    const value =
+      counts.unreadCount === undefined ? 0 : counts.unreadCount ?? '—';
+    return `Notifications (${value})`;
   }
   if (key === 'drafts') {
-    return `Drafts (${counts.draftCount ?? 0})`;
+    const value =
+      counts.draftCount === undefined ? 0 : counts.draftCount ?? '—';
+    return `Drafts (${value})`;
   }
   if (key === 'sent-broadcasts') {
     return 'Sent Broadcasts';
