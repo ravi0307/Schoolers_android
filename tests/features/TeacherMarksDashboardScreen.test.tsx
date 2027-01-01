@@ -916,6 +916,9 @@ describe('TeacherMarksDashboardScreen', () => {
 
     await fireEvent.press(screen.getByTestId('marks-reset-filters'));
     await waitFor(() => {
+      expect(screen.queryByTestId('marks-exams-loading')).toBeNull();
+    });
+    await waitFor(() => {
       expect(screen.getByTestId('marks-session-row-202')).toBeTruthy();
     });
 
@@ -923,9 +926,15 @@ describe('TeacherMarksDashboardScreen', () => {
     await waitFor(() => {
       expect(examsSpy).toHaveBeenCalledWith({status: 'scheduled'});
     });
+    await waitFor(() => {
+      expect(screen.queryByTestId('marks-exams-loading')).toBeNull();
+    });
     expect(screen.queryByTestId('marks-session-row-202')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('marks-reset-filters'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('marks-exams-loading')).toBeNull();
+    });
     await fireEvent.changeText(screen.getByTestId('marks-search'), 'final');
     await waitFor(() => {
       expect(screen.queryByTestId('marks-session-row-201')).toBeNull();

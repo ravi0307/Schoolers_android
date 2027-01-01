@@ -29,6 +29,7 @@ import {
   TeacherMarksDashboardScreen,
   TeacherMarksEntryScreen,
 } from '@/features/marks';
+import {ParentMarksScreen} from '@/features/parent-marks';
 import {ParentAttendanceScreen} from '@/features/attendance';
 import {AdminLeaveScreen, ParentLeaveScreen} from '@/features/leave';
 import {TeacherAttendanceScreen} from '@/features/attendance/screens/TeacherAttendanceScreen';
@@ -113,6 +114,7 @@ function PortalStack({
             component={ParentTimetableScreen}
           />
           <Stack.Screen name="ParentLeave" component={ParentLeaveScreen} />
+          <Stack.Screen name="ParentMarks" component={ParentMarksScreen} />
         </>
       ) : null}
       {portal.key === 'teacher' ? (

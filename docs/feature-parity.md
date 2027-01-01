@@ -6,7 +6,7 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 17 (teacher Marks & Examinations module).
+**Last updated:** end of Phase 18 (parent Marks & Examinations module).
 Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
 (Phase 5), `docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
 `docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
@@ -15,7 +15,8 @@ Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
 `docs/parent-notification-preferences.md` (Phase 13),
 `docs/parent-communication.md` (Phase 14),
 `docs/teacher-communication.md` (Phase 15), teacher Broadcasts in
-`src/features/broadcast/` (Phase 16) and `docs/teacher-marks.md` (Phase 17).
+`src/features/broadcast/` (Phase 16), `docs/teacher-marks.md` (Phase 17),
+and `docs/parent-marks.md` (Phase 18).
 
 ## Foundation status
 
@@ -113,9 +114,9 @@ with documented notices; see `docs/teacher-marks.md`.
 | Trip History (`trips`) | `/parent/trips` | — | planned |
 | Attendance (`attendance`) | `/parent/attendance` | — | implemented (Phase 5) |
 | Timetable (`timetable`) | `/parent/timetable` | — | implemented (Phase 8) |
-| Marks (`marks`) | `/parent/marks` | — | planned |
-| Report Card (`report`) | `/parent/report` | — | planned |
-| Exam Schedule (`exams`) | `/parent/exams` | — | planned |
+| Marks (`marks`) | `/parent/marks` | — | implemented (Phase 18) |
+| Report Card (`report`) | `/parent/report` | — | implemented (Phase 18) |
+| Exam Schedule (`exams`) | `/parent/exams` | — | implemented (Phase 18) |
 | Performance (`performance`) | `/parent/performance` | — | planned |
 | Leave (`leave`) | `/parent/leave` | — | implemented (Phase 6) |
 | Barter (`barter`) | `/parent/barter` | — | planned |

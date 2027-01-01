@@ -54,6 +54,7 @@ function moduleIcon(
     case 'AdminNotifications':
       return <Bell size={18} color={color} />;
     case 'TeacherMarks':
+    case 'ParentMarks':
       return <GraduationCap size={18} color={color} />;
     default:
       return <LayoutGrid size={18} color={color} />;
