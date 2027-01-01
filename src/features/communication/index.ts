@@ -28,6 +28,10 @@ export {
 export {
   COMMUNICATION_QUERY_KEY,
   communicationKeys,
+  parentNotificationKeys,
+  parentNotificationPreferencesKeys,
+} from './queryKeys';
+export {
   useCommunicationChildren,
   useMarkAllCommunicationRead,
   useParentCommunicationFeed,

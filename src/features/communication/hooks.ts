@@ -1,7 +1,6 @@
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import type {QueryParams} from '@/shared/communication';
 import * as notificationsApi from '@/features/notifications/api';
-import {PARENT_NOTIFICATIONS_QUERY_KEY} from '@/features/notifications/hooks';
 import type {MarkAllReadResponse} from '@/features/notifications/types';
 import * as api from './api';
 import type {
@@ -10,22 +9,10 @@ import type {
   CommunicationSummary,
   EventList,
 } from './types';
-
-export const COMMUNICATION_QUERY_KEY = 'parent-communication';
-
-export const communicationKeys = {
-  all: () => [COMMUNICATION_QUERY_KEY] as const,
-  children: () => [COMMUNICATION_QUERY_KEY, 'children'] as const,
-  summaryRoot: () => [COMMUNICATION_QUERY_KEY, 'summary'] as const,
-  summary: (params: QueryParams) =>
-    [COMMUNICATION_QUERY_KEY, 'summary', params] as const,
-  feedRoot: () => [COMMUNICATION_QUERY_KEY, 'feed'] as const,
-  feed: (params: QueryParams) =>
-    [COMMUNICATION_QUERY_KEY, 'feed', params] as const,
-  eventsRoot: () => [COMMUNICATION_QUERY_KEY, 'events'] as const,
-  events: (params: QueryParams) =>
-    [COMMUNICATION_QUERY_KEY, 'events', params] as const,
-};
+import {
+  communicationKeys,
+  parentNotificationKeys,
+} from './queryKeys';
 
 export function useCommunicationChildren() {
   return useQuery<CommunicationChild[]>({
@@ -68,7 +55,8 @@ export function useParentEvents(params: QueryParams, enabled = true) {
  * Marks all notifications for the selected child (or all linked children when
  * `student_id` is omitted) as read. Refreshes the communication summary and
  * feed queries (including important notices) plus the parent notification
- * inbox queries so unread counts update immediately.
+ * inbox queries so unread counts update immediately. Also invalidates cached
+ * notification detail records so they reflect the read state.
  */
 export function useMarkAllCommunicationRead() {
   const queryClient = useQueryClient();
@@ -83,10 +71,14 @@ export function useMarkAllCommunicationRead() {
         queryKey: communicationKeys.feedRoot(),
       });
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'list'],
+        queryKey: parentNotificationKeys.listRoot(),
       });
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
+        queryKey: parentNotificationKeys.unreadCount(),
+      });
+      // Invalidate cached notification detail records so they reflect read state
+      void queryClient.invalidateQueries({
+        queryKey: parentNotificationKeys.detailRoot(),
       });
     },
   });

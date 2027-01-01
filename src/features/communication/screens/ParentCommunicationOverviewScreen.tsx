@@ -8,7 +8,7 @@
  * reads and marks the authenticated parent's own notifications.
  */
 
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {
   AlertCircle,
@@ -224,6 +224,8 @@ export function ParentCommunicationOverviewScreen({
     : null;
 
   const marking = markAllMutation.isPending;
+  // Track the child ID at mutation start to suppress stale responses
+  const markAllChildRef = useRef<number | null>(null);
 
   const navigateTo = (screen: CommunicationScreenTarget) => {
     navigation?.navigate(screen);
@@ -233,14 +235,28 @@ export function ParentCommunicationOverviewScreen({
     if (marking) {
       return;
     }
+    // Require a valid selected child; backend is authoritative for school isolation
+    if (selectedStudentId === null) {
+      return;
+    }
     setNotice(null);
+    // Capture child identity to suppress stale success/error if child switches
+    markAllChildRef.current = selectedStudentId;
     try {
       const outcome = await markAllMutation.mutateAsync(summaryParams);
+      // Suppress notice if the selected child changed during the mutation
+      if (markAllChildRef.current !== selectedStudentId) {
+        return;
+      }
       setNotice({
         tone: 'success',
         message: communicationMarkAllMessage(outcome?.updated ?? 0),
       });
     } catch (err) {
+      // Suppress error notice if the selected child changed during the mutation
+      if (markAllChildRef.current !== selectedStudentId) {
+        return;
+      }
       setNotice({tone: 'error', message: apiErrorMessage(err)});
     }
   };
@@ -581,7 +597,7 @@ export function ParentCommunicationOverviewScreen({
                 void handleMarkAllRead();
               }}
               loading={marking}
-              disabled={marking}
+              disabled={marking || selectedStudentId === null}
               style={styles.headerButton}
             />
           </View>

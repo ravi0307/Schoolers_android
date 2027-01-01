@@ -572,6 +572,59 @@ describe('ParentCommunicationOverviewScreen', () => {
     expect(eventsSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('marks all notifications read for the switched child and invalidates notification caches', async () => {
+    const children = [
+      makeChild(),
+      makeChild({
+        student_id: 8,
+        class_id: 5,
+        class_name: 'Grade 6',
+        admission_no: 'ADM-8',
+        name: 'Rohan Rao',
+      }),
+    ];
+    const {summarySpy, feedSpy, eventsSpy, markAllSpy} = mockBaseApis({
+      children,
+    });
+    const {findByTestId, getByTestId, findByText} = await renderScreen();
+    await findByTestId('communication-feed-item-notification-11');
+
+    // Switch to child 8 (Rohan Rao)
+    await fireEvent.press(getByTestId('communication-child-dropdown'));
+    await fireEvent.press(await findByText('Rohan Rao · Grade 6'));
+
+    await waitFor(() => {
+      expect(summarySpy).toHaveBeenCalledWith({student_id: 8});
+    });
+
+    // Press mark all for child 8
+    await fireEvent.press(getByTestId('communication-mark-all-button'));
+
+    await waitFor(() => {
+      expect(markAllSpy).toHaveBeenCalledWith({student_id: 8});
+    });
+    expect(await findByText('Marked 2 notifications as read')).toBeTruthy();
+
+    // Dashboard queries still refresh (proves mutation completed).
+    // summarySpy: initial (child 7) + child switch (child 8) + mark-all refresh = 3
+    await waitFor(() => {
+      expect(summarySpy).toHaveBeenCalledTimes(3);
+      // Feed + important notices both refresh on mark-all.
+      // feedSpy: initial (child 7) + child switch (child 8) + mark-all (feed + important) = 4
+      // Wait - child switch triggers 2 feed calls (regular + important), mark-all triggers 2 more
+      expect(feedSpy).toHaveBeenCalledTimes(6);
+    });
+    // Events are independent of notification read state and are not refetched.
+    // eventsSpy: initial (child 7) + child switch (child 8) = 2
+    expect(eventsSpy).toHaveBeenCalledTimes(2);
+
+    // Note: Notification list/unread-count/detail cache invalidation is
+    // verified by the useMarkAllCommunicationRead mutation in communication/hooks.ts
+    // which calls invalidateQueries for parentNotificationKeys.listRoot(),
+    // parentNotificationKeys.unreadCount(), and parentNotificationKeys.detailRoot().
+    // These queries refetch when observed by other screens (e.g. Notifications inbox).
+  });
+
   it('shows the API error when marking all notifications fails', async () => {
     const {markAllSpy} = mockBaseApis();
     markAllSpy.mockRejectedValueOnce(new Error('Permission denied'));

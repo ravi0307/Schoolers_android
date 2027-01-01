@@ -13,6 +13,10 @@ import type {
   TeacherNotificationRecord,
   UnreadCountResponse,
 } from './types';
+import {
+  communicationKeys,
+  parentNotificationKeys,
+} from '@/features/communication/queryKeys';
 
 export const PARENT_NOTIFICATIONS_QUERY_KEY = 'parent-notifications';
 export const TEACHER_NOTIFICATIONS_QUERY_KEY = 'teacher-notifications';
@@ -63,14 +67,21 @@ export function useMarkParentNotification() {
         : notificationsApi.markParentNotificationUnread(id),
     onSuccess: (updated, variables) => {
       queryClient.setQueryData(
-        [PARENT_NOTIFICATIONS_QUERY_KEY, 'detail', variables.id],
+        parentNotificationKeys.detail(variables.id),
         updated,
       );
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'list'],
+        queryKey: parentNotificationKeys.listRoot(),
       });
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
+        queryKey: parentNotificationKeys.unreadCount(),
+      });
+      // Invalidate communication summary and feed so unread counts update
+      void queryClient.invalidateQueries({
+        queryKey: communicationKeys.summaryRoot(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: communicationKeys.feedRoot(),
       });
     },
   });
@@ -82,10 +93,17 @@ export function useMarkAllParentNotificationsRead() {
     mutationFn: () => notificationsApi.markAllParentNotificationsRead(),
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'list'],
+        queryKey: parentNotificationKeys.listRoot(),
       });
       void queryClient.invalidateQueries({
-        queryKey: [PARENT_NOTIFICATIONS_QUERY_KEY, 'unread-count'],
+        queryKey: parentNotificationKeys.unreadCount(),
+      });
+      // Invalidate communication summary and feed so unread counts update
+      void queryClient.invalidateQueries({
+        queryKey: communicationKeys.summaryRoot(),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: communicationKeys.feedRoot(),
       });
     },
   });
