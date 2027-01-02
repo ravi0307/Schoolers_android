@@ -99,7 +99,7 @@ describe('role-based portal registry', () => {
     };
     const expectedModules: Record<(typeof USER_ROLES)[number], string[]> = {
       parent: ['attendance', 'timetable', 'leave', 'communication', 'announcements', 'notifications', 'notification-preferences', 'profile'],
-      teacher: ['attendance', 'timetable', 'broadcasts', 'communication', 'notifications', 'profile'],
+      teacher: ['attendance', 'marks', 'timetable', 'broadcasts', 'communication', 'notifications', 'profile'],
       staff: ['profile'],
       admin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'broadcast', 'students', 'staff', 'leave', 'notifications', 'profile'],
       subadmin: ['classes', 'attendance', 'timetable', 'holidays', 'subjects', 'broadcast', 'students', 'staff', 'leave', 'notifications', 'profile'],
@@ -156,6 +156,7 @@ describe('role-based portal registry', () => {
     expect(moduleFor('teacher', 'notifications')?.screen).toBe('Notifications');
     expect(moduleFor('teacher', 'profile')?.screen).toBe('Profile');
     expect(moduleFor('teacher', 'attendance')?.screen).toBe('TeacherAttendance');
+    expect(moduleFor('teacher', 'marks')?.screen).toBe('TeacherMarks');
     expect(moduleFor('teacher', 'timetable')?.screen).toBe('TeacherTimetable');
     expect(moduleFor('admin', 'attendance')?.screen).toBe('AdminAttendance');
     expect(moduleFor('admin', 'timetable')?.screen).toBe('AdminTimetable');

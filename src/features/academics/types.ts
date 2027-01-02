@@ -175,3 +175,36 @@ export interface AcademicYear {
   is_active: boolean;
   is_founding: boolean;
 }
+
+/** Academic period (term/semester) scoped to one academic year. */
+export interface AcademicPeriod {
+  period_id: number;
+  year_id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+}
+
+/** School-scoped examination type from `GET /examination-types`. */
+export interface ExaminationType {
+  type_id: number;
+  school_id: number;
+  name: string;
+  description: string | null;
+  default_max_marks: number | null;
+  is_active: boolean;
+}
+
+/** One grade band from `GET /grade-scales/{scale_id}/levels`. */
+export interface GradeLevel {
+  level_id: number;
+  scale_id: number;
+  label: string;
+  rank: number | null;
+  min_score: number | null;
+  max_score: number | null;
+  description: string | null;
+  grade_point: number | null;
+  remark: string | null;
+}

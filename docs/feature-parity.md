@@ -6,15 +6,16 @@ Android navigation only when its `status` is `implemented`, the signed-in role
 is allowed and its feature gates are satisfied. Everything else below is
 `planned` — no placeholder screens or dead links exist.
 
-**Last updated:** end of Phase 15 (teacher Communication Overview module).
+**Last updated:** end of Phase 17 (teacher Marks & Examinations module).
 Module detail: `docs/portal-modules.md` (Phase 4), `docs/attendance.md`
 (Phase 5), `docs/leave.md` (Phases 6–7), `docs/timetable.md` (Phase 8),
 `docs/academics.md` (Phase 9), `docs/students.md` (Phase 10A),
 `docs/staff.md` (Phase 10B), `docs/broadcast.md` (Phase 11),
 `docs/admin-notifications.md` (Phase 12),
 `docs/parent-notification-preferences.md` (Phase 13),
-`docs/parent-communication.md` (Phase 14) and
-`docs/teacher-communication.md` (Phase 15).
+`docs/parent-communication.md` (Phase 14),
+`docs/teacher-communication.md` (Phase 15), teacher Broadcasts in
+`src/features/broadcast/` (Phase 16) and `docs/teacher-marks.md` (Phase 17).
 
 ## Foundation status
 
@@ -93,9 +94,16 @@ events, important notices and delivery-channel availability cards; see
 Overview dashboard for the teacher portal: own-broadcast and notification
 summary cards, recent broadcasts and notifications, quick actions (the
 Notifications action opens the native teacher inbox while Create / Sent /
-Drafts show a documented deferred-feature notice until native teacher
-Broadcast management ships) and a merged 30-day activity feed; see
-`docs/teacher-communication.md`.
+Drafts navigate to the native teacher Broadcasts screen) and a merged 30-day
+activity feed; see `docs/teacher-communication.md`. Phase 16 adds teacher
+Broadcast management in `src/features/broadcast/` (sent/drafts/received tabs,
+summary cards, filters and sorting, local pagination, details sheet and
+create/edit/publish/delete flows with responsibilities gating). Phase 17 adds
+teacher Marks & Examinations: the Overview/Examinations/Corrections/Results &
+Analytics dashboard, examination and result filters, session mark entry with
+save/submit/review, correction requests and student result details; CSV
+export, report card download, import template and bulk CSV import are deferred
+with documented notices; see `docs/teacher-marks.md`.
 
 ## Parent portal (home: Home)
 
@@ -125,9 +133,9 @@ Broadcast management ships) and a merged 30-day activity feed; see
 | Classes (`classes`) | `/teacher/classes` | — | planned |
 | Student Directory (`students`) | `/teacher/students` | — | planned |
 | Attendance (`attendance`) | `/teacher/academics/attendance` | — | implemented (Phase 5) |
-| Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | planned |
+| Marks & Examinations (`marks`) | `/teacher/academics/marks` | — | implemented (Phase 17) |
 | Timetable (`timetable`) | `/teacher/timetable` | — | implemented (Phase 8) |
-| Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | planned |
+| Broadcasts (`broadcasts`) | `/teacher/broadcasts` | — | implemented (Phase 16) |
 | Communication (`communication`) | `/teacher/communication` | — | implemented (Phase 15) |
 | Gallery (`gallery`) | `/teacher/gallery` | — | planned |
 | Resources (`resources`) | `/teacher/resources` | — | planned |

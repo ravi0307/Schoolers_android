@@ -32,9 +32,9 @@ its own broadcasts and notification inbox.
 - **Header**: title `Communication & Notifications`, web subtitle, and four
   actions: `Create Broadcast`, `Sent Broadcasts`, `Notifications` and `Drafts`.
   `Notifications` navigates to the existing native teacher Notifications
-  screen. The three broadcast actions show an informational notice because the
-  native teacher Broadcasts module is not implemented yet; the web portal
-  remains the place to create or manage broadcasts.
+  screen. The broadcast actions navigate to the native teacher Broadcasts
+  screen with matching params (`Create Broadcast` opens create mode; `Sent
+  Broadcasts` and `Drafts` open the matching tabs).
 - **Summary cards**: Total Broadcasts, Published Broadcasts, Draft Broadcasts,
   Notifications Received, Unread Notifications and Communication Activity.
   - Broadcast counts are over the teacher's own broadcasts only.
@@ -47,13 +47,14 @@ its own broadcasts and notification inbox.
   - While loading, broadcast cards and activity show `—`; Notifications
     Received shows `—` until the list resolves; Unread Notifications falls back
     to `0`.
-  - Broadcast-target cards show the deferred-feature notice; notification cards
-    open the teacher Notifications screen.
+  - Broadcast-target cards navigate to the matching Teacher Broadcasts tab;
+    notification cards open the teacher Notifications screen.
 - **Recent Broadcasts**: the teacher's own broadcasts sorted by `created_at`
   descending, capped at five, with title (fallback `Untitled broadcast`),
   `Class #<id>` / `School-wide` audience, created date, and publication-status
-  badge (`Published` → success, `Draft` → warning, unknown → neutral). Rows and
-  `View All` show the deferred-feature notice rather than a dead link.
+  badge (`Published` → success, `Draft` → warning, unknown → neutral). Rows
+  navigate to `TeacherBroadcasts` with `{broadcast: <id>}` and `View All` opens
+  the Sent tab.
 - **Recent Notifications**: the first five notifications from the newest-first
   page with category icon/tone, title, HTML-stripped message snippet
   (75-character limit), compact date (`26 Dec, 10:00 AM`), and an unread dot
@@ -61,30 +62,27 @@ its own broadcasts and notification inbox.
   screen.
 - **Quick Actions**: Create Broadcast, Sent Broadcasts, Notifications
   (`<unread count>`) and Drafts (`<draft count>`). Notifications navigates to
-  the inbox; the broadcast actions show the deferred-feature notice.
+  the inbox; the broadcast actions navigate to `TeacherBroadcasts` (create /
+  sent / drafts).
 - **Recent Communication Activity**: up to four newest merged entries from the
   teacher's own broadcasts (`Draft saved` / `Broadcast published`) and
   notifications (`Notification received`), with web category tone/icon rules
   and compact timestamps. Notification entries navigate to Notifications;
-  broadcast entries show the deferred-feature notice.
+  broadcast entries navigate to `TeacherBroadcasts` with the matching record
+  param or tab.
 - **Loading / error / empty / notice states**: independent loaders for recent
   broadcasts, recent notifications and recent activity; a single top-level
   error banner using the first available API message (broadcasts before
   notifications), mirroring the web `ErrorBanner`; web-copy empty states
-  (`No broadcasts yet`, `You're all caught up`, `No recent activity`); and a
-  `FormBanner` info notice for deferred broadcast management actions.
+  (`No broadcasts yet`, `You're all caught up`, `No recent activity`).
 
 ## Deferred features
 
-- **Teacher Broadcast management** (`/teacher/broadcast` and
-  `/teacher/broadcasts` create, sent, drafts and detail flows) is not yet a
-  native module. This overview is read-only for broadcasts and every broadcast
-  action displays: `Broadcast management is not available on Android yet. Use
-  the web portal to create or manage teacher broadcasts.`
-- **Record-level deep linking** (web query params such as
-  `?broadcast=<id>` and `?notification=<id>`) is deferred because the native
-  Notifications list does not accept route parameters yet; navigation opens the
-  teacher Notifications screen.
+- **Notification record deep link** (web `?notification=<id>`) is deferred
+  because the native Notifications list does not accept route parameters yet;
+  navigation opens the teacher Notifications screen. Broadcast actions and
+  recent-broadcast rows already pass native route params to
+  `TeacherBroadcasts`.
 - **Notification list filters from summary cards** (web `?status=unread`) are
   represented by navigating to the Notifications screen; preset filter params
   are deferred with the same route-parameter limitation.
@@ -106,9 +104,9 @@ its own broadcasts and notification inbox.
   loading placeholder rules, activity notes and quick-action labels.
 - `tests/features/TeacherCommunicationOverviewScreen.test.tsx` — loading
   placeholders/loaders, full dashboard rendering (own-broadcast filtering,
-  summary counts, recent rows, quick actions, activity ordering), deferred
-  broadcast-action notices, notification navigation with notice clearing,
-  broadcasts/notifications error banners, empty states and the 100-row
-  activity note.
+  summary counts, recent rows, quick actions, activity ordering), broadcast
+  action and row navigation with route params, notification navigation with
+  notice clearing, broadcasts/notifications error banners, empty states and
+  the 100-row activity note.
 - `tests/core/portalRegistry.test.ts` — teacher `communication` module is
   available and maps to `TeacherCommunication`.

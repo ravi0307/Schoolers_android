@@ -19,6 +19,11 @@ export const academicsKeys = {
   holidays: () => ['academics', 'holidays'] as const,
   holidayConflicts: () => ['academics', 'holidays', 'conflicts'] as const,
   academicYears: () => ['academics', 'academic-years'] as const,
+  academicPeriods: (yearId: number) =>
+    ['academics', 'academic-periods', yearId] as const,
+  examinationTypes: () => ['academics', 'examination-types'] as const,
+  gradeLevels: (scaleId: number) =>
+    ['academics', 'grade-levels', scaleId] as const,
   classOfferingsAll: () => ['academics', 'class-offerings'] as const,
   classOfferings: (classId: number) =>
     ['academics', 'class-offerings', classId] as const,
@@ -147,6 +152,38 @@ export function useAcademicYears() {
   return useQuery({
     queryKey: academicsKeys.academicYears(),
     queryFn: api.listAcademicYears,
+    retry: 1,
+  });
+}
+
+/** Year-scoped academic periods for the marks filters. */
+export function useAcademicPeriods(
+  yearId: number | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: academicsKeys.academicPeriods(yearId ?? -1),
+    queryFn: () => api.listAcademicPeriods(yearId!),
+    enabled: enabled && yearId != null && Number.isFinite(yearId),
+    retry: 1,
+  });
+}
+
+/** School-scoped examination types for the marks filters. */
+export function useExaminationTypes() {
+  return useQuery({
+    queryKey: academicsKeys.examinationTypes(),
+    queryFn: api.listExaminationTypes,
+    retry: 1,
+  });
+}
+
+/** Grade-scale levels for grade-format marks entry and correction. */
+export function useGradeLevels(scaleId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: academicsKeys.gradeLevels(scaleId ?? -1),
+    queryFn: () => api.listGradeLevels(scaleId!),
+    enabled: enabled && scaleId != null && Number.isFinite(scaleId),
     retry: 1,
   });
 }
