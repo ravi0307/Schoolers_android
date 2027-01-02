@@ -65,6 +65,10 @@ FastAPI backend.
   session mark entry with save/submit/review, correction requests and student
   result details; CSV/report-card/bulk-import flows deferred with documented
   notices): **complete**. See `docs/teacher-marks.md`.
+- **Phase 18** — parent Marks & Examinations (Marks/Report Card/Exam Schedule
+  tabs, filters, marks detail, report card and exam schedule sheets; PDF
+  download and export deferred with documented notices): **complete**. See
+  `docs/parent-marks.md`.
 - **Phase 10+** — remaining role portal modules (fees, routes, …): pending.
   Every module is tracked as `planned` in `docs/feature-parity.md` until its
   native screen is implemented.
@@ -117,6 +121,7 @@ Android builds. See `docs/development-setup.md`.
 - `docs/parent-communication.md` — Phase 14 parent Communication Overview
 - `docs/teacher-communication.md` — Phase 15 teacher Communication Overview
 - `docs/teacher-marks.md` — Phase 17 teacher Marks & Examinations
+- `docs/parent-marks.md` — Phase 18 parent Marks & Examinations
 - `docs/feature-parity.md` — web → Android module parity matrix
 
 ## Security rules

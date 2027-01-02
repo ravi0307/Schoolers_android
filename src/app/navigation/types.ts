@@ -24,6 +24,7 @@ export type PortalStackParamList = {
   ParentAttendance: undefined;
   ParentTimetable: undefined;
   ParentLeave: undefined;
+  ParentMarks: undefined;
   TeacherAttendance: undefined;
   TeacherMarks: undefined;
   TeacherMarksEntry: TeacherMarksEntryParams;
