@@ -158,13 +158,22 @@ export function ParentMarksDetailSheet({
                       }}>
                       {subject.subject_name}
                     </Text>
-                    {subject.result_status && (
-                      <MarksBadge
-                        variant="result"
-                        status={subject.result_status as any}
-                        size="sm"
-                      />
-                    )}
+                    <View style={styles.subjectBadges}>
+                      {subject.assessment_status ? (
+                        <MarksBadge
+                          variant="assessment"
+                          status={subject.assessment_status as any}
+                          size="sm"
+                        />
+                      ) : null}
+                      {subject.result_status && (
+                        <MarksBadge
+                          variant="result"
+                          status={subject.result_status as any}
+                          size="sm"
+                        />
+                      )}
+                    </View>
                   </View>
                   <View style={[styles.subjectMeta, {marginTop: spacing.space1}]}>
                     <Text style={{color: colors.textMuted, fontSize: typography.sizes.sm}}>
@@ -229,6 +238,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
+  },
+  subjectBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   subjectMeta: {
     flexDirection: 'row',

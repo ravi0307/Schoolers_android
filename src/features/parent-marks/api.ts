@@ -1,4 +1,5 @@
 import {apiClient} from '@/core/api/client';
+import type {ParentChild as CoreParentChild} from '@/core/api/types';
 import type {
   ParentChild,
   ParentMarksFilters,
@@ -76,10 +77,19 @@ export function parentExamSchedule(
 }
 
 /**
- * List of children for the parent (for filter dropdown).
+ * List of children for the parent (for filter dropdown). Maps the shared
+ * `/parents/me/children` contract (`student_id`, `name`) to the local
+ * `child_id`/`child_name` shape used by the parent-marks filters.
  */
 export function parentChildren(): Promise<ParentChild[]> {
   return apiClient
-    .get<ParentChild[]>('/parents/me/children')
-    .then(r => r.data);
+    .get<CoreParentChild[]>('/parents/me/children')
+    .then(r =>
+      r.data.map(child => ({
+        child_id: child.student_id,
+        child_name: child.name,
+        admission_no: child.admission_no,
+        class_name: child.class_name ?? '',
+      })),
+    );
 }

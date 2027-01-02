@@ -41,12 +41,12 @@ their own children's data. Tokens stay in Keystore; no client-side auth logic.
 ## Dashboard behavior
 
 - **Tabs**: `Marks`, `Report Card`, `Exam Schedule` (`parent-marks-tab-<tab>`).
-- **Header actions**: `Report Card` button opens the report card sheet; disabled when no child is selected and multiple children exist.
+- **Header actions**: `Report Card` button opens the report card sheet (which contains overall grade, rank, and attendance); disabled whenever no child is selected.
 - **Summary cards** (when data loads): `Total Exams`, `Upcoming`, `Results Published`, `Children`.
-- **Filters**: Academic Year, Academic Period (scoped to the selected or active year), Examination Type, Child, plus local search by examination/subject/class/child and a reset action. Server queries use the documented filters; local search keeps filtered payloads consistent.
-- **Marks tab**: flattened session rows with workflow badge, child/class/subject/date meta, score/percentage/grade when published, result status badge, and `View Details` action (opens `ParentMarksDetailSheet`) when results are published. Local pagination is handled via the flat session list.
-- **Report Card tab**: requires a child selected; shows overall average percentage, total examinations, overall grade, rank, attendance (if available), then per-examination cards with subject rows (score, max marks, result status). `Download Report Card` button shows informational notice.
-- **Exam Schedule tab**: `View Full Schedule` button opens `ParentExamScheduleSheet` with all sessions for the selected child (date, time, subject, exam name, max/passing marks, room, seat).
+- **Filters**: Academic Year, Academic Period (disabled until an Academic Year is selected), Examination Type, Child, plus local search by examination/subject/class/child and a reset action. Server queries use the documented filters; local search keeps filtered payloads consistent.
+- **Marks tab**: flattened session rows with workflow badge, child/class/subject/date meta, score/percentage/grade when the child's results are published and not withheld, result status badge, and `View Details` action (opens `ParentMarksDetailSheet`) under the same gate. Renders the full matching session list.
+- **Report Card tab**: requires a child selected; shows overall average percentage and total examinations, then per-examination cards with subject rows (score/max marks or grade fallback, assessment status, result status). Selecting the tab does not open the report card sheet. `Download Report Card` button shows informational notice.
+- **Exam Schedule tab**: `View Full Schedule` button (disabled whenever no child is selected) opens `ParentExamScheduleSheet` with all sessions for the selected child (date, time, subject, exam name, max/passing marks, room, seat).
 - **States**: queries render inline `FormBanner`/retry notices with messages `Could not load marks: <message>`, `Could not load report card: <message>`, `Could not load exam schedule: <message>`, `Could not load children: <message>`; cached data stays visible when a background refetch fails. Empty states guide the user to select filters/children.
 
 ## Sheets behavior
@@ -54,13 +54,13 @@ their own children's data. Tokens stay in Keystore; no client-side auth logic.
 ### ParentMarksDetailSheet
 - Opens from `View Details` on a published session row.
 - Shows examination name, overall percentage, total score, grade, passed/total subjects.
-- Per-subject rows with score, percentage, grade, result status badge, and remarks.
-- `Download Report Card` button shows informational notice.
+- Per-subject rows with score, percentage, grade, assessment status badge, result status badge, and remarks.
+- `Download Report Card` button shows informational notice inside the sheet.
 
 ### ParentReportCardSheet
-- Opens from header `Report Card` button or Marks tab `Report Card` tab.
+- Opens from the header `Report Card` button (selecting the `Report Card` tab does not open this sheet).
 - Shows overall average, total exams, overall grade, rank, attendance.
-- Per-examination cards with subject breakdown (score, max marks, result status).
+- Per-examination cards with subject breakdown (score/max marks with grade fallback, assessment status, result status).
 - `Download Report Card` button shows informational notice.
 
 ### ParentExamScheduleSheet
@@ -82,16 +82,19 @@ their own children's data. Tokens stay in Keystore; no client-side auth logic.
 
 ## Key testIDs
 
-- Screen: `parent-marks-screen`, `parent-marks-summary`, `parent-marks-tabs`, `parent-marks-tab-<key>`, `parent-marks-filters`, `parent-marks-{year,period,type,child}-filter`, `parent-marks-search`, `parent-marks-reset-filters`, `parent-marks-{loading,error,error-retry,empty}`, `parent-marks-panel`, `parent-report-panel`, `parent-exams-panel`, `parent-marks-row-<session_id>-<child_id>`, `parent-marks-view-<session_id>-<child_id>`, `parent-marks-summary-<key>`, `parent-marks-view-report`, `parent-exams-open-schedule`, `parent-report-{no-child,loading,error,empty,panel}`, `parent-exams-{no-child,empty}`.
-- Sheets: `parent-marks-detail-sheet`, `parent-marks-detail-{exam-name,overall,subjects,download,close,error,retry}`, `parent-marks-subject-<subject_id>`; `parent-report-card-sheet`, `parent-report-card-{overall,exam-<exam_id>,subjects,download,close,error,retry}`, `parent-report-exam-<exam_id>`; `parent-exam-schedule-sheet`, `parent-exam-schedule-{exam-group,item-<item_id>,export,close,error,retry}`.
-- Notice banners: `parent-marks-notice`, `parent-marks-children-error`, `parent-marks-error`, `parent-report-error`, `parent-marks-empty`, `parent-report-empty`, `parent-exams-empty`.
+- Screen: `parent-marks-screen`, `parent-marks-summary`, `parent-marks-tabs`, `parent-marks-tab-<key>`, `parent-marks-filters`, `parent-marks-{year,period,type,child}-filter`, `parent-marks-search`, `parent-marks-reset-filters`, `parent-marks-{loading,error,error-retry,empty}`, `parent-marks-panel`, `parent-report-panel`, `parent-report-exam-<exam_id>`, `parent-report-download`, `parent-exams-panel`, `parent-marks-row-<session_id>-<child_id>`, `parent-marks-view-<session_id>-<child_id>`, `parent-marks-summary-<key>`, `parent-marks-view-report`, `parent-exams-open-schedule`, `parent-report-{no-child,loading,error,empty}`, `parent-exams-no-child`.
+- Sheets: `parent-marks-detail-sheet`, `parent-marks-detail-{notice,error,retry}`, `parent-marks-subject-<subject_id>`, `parent-marks-download-report`; `parent-report-card-sheet`, `parent-report-card-{error,retry,download,download-notice}`, `parent-report-card-exam-<exam_id>`; `parent-exam-schedule-sheet`, `parent-exam-schedule-{error,retry,export,export-notice}`, `parent-exam-schedule-item-<exam_id>-<subject_id>`.
+- Notice banners: `parent-marks-notice`, `parent-marks-children-error`, `parent-marks-error`, `parent-report-error`, `parent-report-empty`, `parent-exam-schedule-error`.
 
 (Sheet close buttons use accessibility label `Close`; form submit/cancel buttons use their label text/accessibility label.)
 
 ## Tests
 
 - `tests/core/portalRegistry.test.ts` — parent `marks` module is available and maps to `ParentMarks`.
-- All existing test suites pass (50 suites / 662 tests).
+- `tests/features/ParentMarksScreen.test.tsx` — child action gating, unpublished/withheld score hiding, detail/report-card assessment badges and grade fallbacks, and the in-sheet download notice.
+- `tests/features/parentMarksUtils.test.ts` — calendar-date formatting, mark publication gates, and subject score/grade formatting.
+- `tests/features/parentMarksApi.test.ts` — maps the shared children endpoint contract to the local filter shape.
+- All test suites pass (53 suites / 677 tests).
 
 ## Verification
 
@@ -103,4 +106,4 @@ npx jest --no-coverage --forceExit --maxWorkers=1
 
 Jest exits with open handles from React Query timers, so `--forceExit` is used.
 
-Full suite: **50 suites / 662 tests**, `tsc --noEmit` clean, ESLint 0 errors / 0 warnings.
+Full suite: **53 suites / 677 tests**, `tsc --noEmit` clean, ESLint 0 errors / 0 warnings.

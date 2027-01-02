@@ -1,3 +1,4 @@
+import {formatCalendarDate} from '@/shared/format';
 import type {
   AssessmentStatus,
   ExaminationStatus,
@@ -12,21 +13,12 @@ import type {
 } from './types';
 
 /**
- * Format date for display (DD MMM YYYY).
+ * Format a calendar date for display (DD MMM YYYY). Date-only values retain
+ * their calendar day in every time zone via the shared date formatter.
  */
 export function formatMarksDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
-  try {
-    const date = new Date(dateStr);
-    if (isNaN(date.getTime())) return '—';
-    return date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '—';
-  }
+  return formatCalendarDate(dateStr) || '—';
 }
 
 /**
@@ -218,6 +210,21 @@ export function formatScore(
 }
 
 /**
+ * Format a subject score with grade fallback for grade-only results.
+ */
+export function formatSubjectScore(
+  score: number | null | undefined,
+  maxMarks: number | null | undefined,
+  grade: string | null | undefined,
+): string {
+  if (score != null) {
+    const scoreLabel = formatScore(score, maxMarks);
+    return grade ? `${scoreLabel} · Grade: ${grade}` : scoreLabel;
+  }
+  return grade ? `Grade: ${grade}` : '—';
+}
+
+/**
  * Format percentage for display. Returns '—' for null/undefined.
  */
 export function formatPercentage(percentage: number | null | undefined): string {
@@ -397,17 +404,23 @@ export function getExamStatusInfo(
 }
 
 /**
- * Check if marks are available for a session (published or has mark_id).
+ * Check if a session has results published for the child. Withheld and
+ * unpublished child marks must never expose scores in the parent UI.
  */
-export function hasMarks(session: ParentExaminationSession): boolean {
-  return session.workflow_status === 'published' || session.mark_id != null;
+export function isResultsPublished(session: ParentExaminationSession): boolean {
+  return (
+    session.workflow_status_child === 'published' &&
+    !session.is_withheld &&
+    session.mark_id != null
+  );
 }
 
 /**
- * Check if a session has results published for the child.
+ * Check if marks are available for display for a session. Uses the same
+ * published-and-not-withheld gate as the detail action.
  */
-export function isResultsPublished(session: ParentExaminationSession): boolean {
-  return session.workflow_status_child === 'published' && session.mark_id != null;
+export function hasMarks(session: ParentExaminationSession): boolean {
+  return isResultsPublished(session);
 }
 
 /**

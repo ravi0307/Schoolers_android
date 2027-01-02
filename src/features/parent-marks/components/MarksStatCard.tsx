@@ -1,5 +1,11 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
 import {useTheme} from '@/design-system';
 
 export type MarksStatCardTone = 'info' | 'success' | 'warning' | 'danger' | 'purple';
@@ -20,7 +26,7 @@ export interface MarksStatCardProps {
   /** Test ID. */
   testID?: string;
   /** Additional style. */
-  style?: React.CSSProperties;
+  style?: StyleProp<ViewStyle>;
 }
 
 const TONE_COLORS: Record<MarksStatCardTone, string> = {

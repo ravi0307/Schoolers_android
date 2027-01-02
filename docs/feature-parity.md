@@ -115,8 +115,8 @@ with documented notices; see `docs/teacher-marks.md`.
 | Attendance (`attendance`) | `/parent/attendance` | — | implemented (Phase 5) |
 | Timetable (`timetable`) | `/parent/timetable` | — | implemented (Phase 8) |
 | Marks (`marks`) | `/parent/marks` | — | implemented (Phase 18) |
-| Report Card (`report`) | `/parent/report` | — | implemented (Phase 18) |
-| Exam Schedule (`exams`) | `/parent/exams` | — | implemented (Phase 18) |
+| Report Card (`report`) | `/parent/report` | — | planned — workflow available as a tab under Marks |
+| Exam Schedule (`exams`) | `/parent/exams` | — | planned — workflow available as a tab under Marks |
 | Performance (`performance`) | `/parent/performance` | — | planned |
 | Leave (`leave`) | `/parent/leave` | — | implemented (Phase 6) |
 | Barter (`barter`) | `/parent/barter` | — | planned |

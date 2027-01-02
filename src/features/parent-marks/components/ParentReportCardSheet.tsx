@@ -10,7 +10,7 @@ import type {ParentReportCard} from '../types';
 import {
   formatMarksDate,
   formatPercentage,
-  formatScore,
+  formatSubjectScore,
   PARENT_REPORT_CARD_DOWNLOAD_NOTICE,
 } from '../utils';
 import {MarksBadge} from './MarksBadge';
@@ -172,8 +172,19 @@ export function ParentReportCardSheet({
                         {subject.subject_name}
                       </Text>
                       <Text style={{color: colors.textMuted, fontSize: typography.sizes.sm}}>
-                        {formatScore(subject.score, subject.max_marks)}
+                        {formatSubjectScore(
+                          subject.score,
+                          subject.max_marks,
+                          subject.grade,
+                        )}
                       </Text>
+                      {subject.assessment_status ? (
+                        <MarksBadge
+                          variant="assessment"
+                          status={subject.assessment_status as any}
+                          size="sm"
+                        />
+                      ) : null}
                       {subject.result_status && (
                         <MarksBadge
                           variant="result"
@@ -235,6 +246,7 @@ const styles = StyleSheet.create({
   subjectRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
 });
