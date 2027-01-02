@@ -46,6 +46,7 @@ import type {
   EntryDraft,
   EntryValidation,
   RosterStudent,
+  SessionRoster,
   TeacherMarksEntryParams,
 } from '../types';
 import {
@@ -163,6 +164,7 @@ export function TeacherMarksEntryScreen({
   const [drafts, setDrafts] = useState<Record<number, EntryDraft>>({});
   const dirtyRef = useRef<Record<number, boolean>>({});
   const revisionsRef = useRef<Record<number, number>>({});
+  const createdMarkIdsRef = useRef<Record<number, number>>({});
   const [dirtyIds, setDirtyIds] = useState<Record<number, boolean>>({});
   const [savingIds, setSavingIds] = useState<Record<number, boolean>>({});
   const savingIdsRef = useRef<Record<number, boolean>>({});
@@ -269,6 +271,7 @@ export function TeacherMarksEntryScreen({
   useEffect(() => {
     dirtyRef.current = {};
     revisionsRef.current = {};
+    createdMarkIdsRef.current = {};
     savingIdsRef.current = {};
     setDrafts({});
     setDirtyIds({});
@@ -345,14 +348,16 @@ export function TeacherMarksEntryScreen({
     savingIdsRef.current[row.student_id] = true;
     setSavingIds(previous => ({...previous, [row.student_id]: true}));
     const savedRevision = revisionsRef.current[row.student_id];
+    const markId =
+      row.mark_id ?? createdMarkIdsRef.current[row.student_id] ?? null;
     try {
-      if (row.mark_id != null) {
+      if (markId != null) {
         await updateMutation.mutateAsync({
-          markId: row.mark_id,
+          markId,
           payload: buildUpdateMarkPayload(validated),
         });
       } else {
-        await createMutation.mutateAsync(
+        const created = await createMutation.mutateAsync(
           buildCreateMarkPayload(
             sessionId,
             row,
@@ -360,6 +365,10 @@ export function TeacherMarksEntryScreen({
             roster?.subject_id ?? sessionRow?.subject_id,
           ),
         );
+        const createdId = idOf(created?.mark_id);
+        if (createdId != null) {
+          createdMarkIdsRef.current[row.student_id] = createdId;
+        }
       }
       clearDirty(row.student_id, savedRevision);
       if (!quiet) {
@@ -383,7 +392,13 @@ export function TeacherMarksEntryScreen({
   };
 
   const saveAllDrafts = async (): Promise<void> => {
-    if (!canEdit || !dirtyCount || savingAll) {
+    if (
+      !canEdit ||
+      !dirtyCount ||
+      savingAll ||
+      submitting ||
+      submittingPrep
+    ) {
       return;
     }
     setSavingAll(true);
@@ -419,14 +434,16 @@ export function TeacherMarksEntryScreen({
         }
         savingIdsRef.current[row.student_id] = true;
         setSavingIds(previous => ({...previous, [row.student_id]: true}));
+        const markId =
+          row.mark_id ?? createdMarkIdsRef.current[row.student_id] ?? null;
         try {
-          if (row.mark_id != null) {
+          if (markId != null) {
             await updateMutation.mutateAsync({
-              markId: row.mark_id,
+              markId,
               payload: buildUpdateMarkPayload(validated),
             });
           } else {
-            await createMutation.mutateAsync(
+            const created = await createMutation.mutateAsync(
               buildCreateMarkPayload(
                 sessionId,
                 row,
@@ -434,6 +451,10 @@ export function TeacherMarksEntryScreen({
                 roster?.subject_id ?? sessionRow?.subject_id,
               ),
             );
+            const createdId = idOf(created?.mark_id);
+            if (createdId != null) {
+              createdMarkIdsRef.current[row.student_id] = createdId;
+            }
           }
           clearDirty(row.student_id, snapshot.revision);
           savedAny = true;
@@ -476,6 +497,7 @@ export function TeacherMarksEntryScreen({
           continue;
         }
         if (!(await writeRow(row))) {
+          aborted = true;
           break;
         }
       }
@@ -523,6 +545,33 @@ export function TeacherMarksEntryScreen({
     }
   };
 
+  const refreshRosterForAction = async (
+    action: 'reviewing' | 'submitting',
+  ): Promise<SessionRoster | null> => {
+    try {
+      const result = await rosterQuery.refetch();
+      if (result.error || result.data === undefined) {
+        const message = result.error
+          ? apiErrorMessage(result.error)
+          : 'The server returned no roster data';
+        showNotice(
+          'error',
+          `Could not refresh the roster before ${action}: ${message}`,
+        );
+        return null;
+      }
+      return result.data;
+    } catch (error) {
+      showNotice(
+        'error',
+        `Could not refresh the roster before ${action}: ${apiErrorMessage(
+          error,
+        )}`,
+      );
+      return null;
+    }
+  };
+
   const requestSubmit = async (): Promise<void> => {
     if (!canEdit || submitting || savingAll || submittingPrep) {
       return;
@@ -545,12 +594,15 @@ export function TeacherMarksEntryScreen({
         }
         await examsQuery.refetch();
       }
-      const updated = await rosterQuery.refetch();
-      const updatedRows = asArray<RosterStudent>(updated.data?.students);
+      const updatedRoster = await refreshRosterForAction('submitting');
+      if (!updatedRoster) {
+        return;
+      }
+      const updatedRows = asArray<RosterStudent>(updatedRoster.students);
       const updatedMissing = missingRosterRows(updatedRows);
       if (
         updatedMissing.length ||
-        Number(updated.data?.summary?.missing) > 0
+        Number(updatedRoster.summary?.missing) > 0
       ) {
         setSubmitPrompt(true);
         return;
@@ -562,7 +614,7 @@ export function TeacherMarksEntryScreen({
   };
 
   const openReview = async (): Promise<void> => {
-    if (!canEdit || reviewing || savingAll || submitting) {
+    if (!canEdit || reviewing || savingAll || submitting || submittingPrep) {
       return;
     }
     setReviewing(true);
@@ -583,7 +635,10 @@ export function TeacherMarksEntryScreen({
         }
         await examsQuery.refetch();
       }
-      await rosterQuery.refetch();
+      const updatedRoster = await refreshRosterForAction('reviewing');
+      if (!updatedRoster) {
+        return;
+      }
       setReviewOpen(true);
     } catch (error) {
       showNotice('error', apiErrorMessage(error));
@@ -683,7 +738,7 @@ export function TeacherMarksEntryScreen({
     ],
   ];
 
-  const entryLocked = reviewing || submittingPrep || savingAll;
+  const entryLocked = reviewing || submittingPrep || savingAll || submitting;
   const showRosterLoader =
     (rosterLoading || examsLoading) && roster == null;
   const rosterErrorMessage = rosterError ?? examsError;
@@ -881,7 +936,7 @@ export function TeacherMarksEntryScreen({
               label="Import Marks"
               variant="ghost"
               size="compact"
-              disabled={!canEdit || reviewing}
+              disabled={!canEdit || entryLocked}
               leftIcon={<Upload size={16} color={colors.primary} />}
               onPress={() => setShowImport(open => !open)}
             />
@@ -1062,7 +1117,7 @@ export function TeacherMarksEntryScreen({
                             accessibilityLabel={`Save ${row.name}`}
                             variant="outline"
                             size="compact"
-                            disabled={isSaving || reviewing}
+                            disabled={isSaving || reviewing || submitting}
                             onPress={() => void saveRow(row)}
                           />
                         ) : null}
@@ -1156,7 +1211,7 @@ export function TeacherMarksEntryScreen({
             testID="marks-entry-save-all"
             label={savingAll ? 'Saving…' : 'Save Draft'}
             variant="outline"
-            disabled={!canEdit || !dirtyCount || savingAll || reviewing}
+            disabled={!canEdit || !dirtyCount || entryLocked}
             leftIcon={<Save size={16} color={colors.primary} />}
             onPress={() => void saveAllDrafts()}
             style={styles.footerButton}
@@ -1165,7 +1220,7 @@ export function TeacherMarksEntryScreen({
             testID="marks-entry-review"
             label={reviewing ? 'Reviewing…' : 'Review Marks'}
             variant="outline"
-            disabled={!canEdit || reviewing || savingAll || submitting}
+            disabled={!canEdit || entryLocked}
             leftIcon={<Eye size={16} color={colors.primary} />}
             onPress={() => void openReview()}
             style={styles.footerButton}
@@ -1173,7 +1228,7 @@ export function TeacherMarksEntryScreen({
           <SchoolersButton
             testID="marks-entry-submit"
             label={submitting ? 'Submitting…' : 'Submit Marks'}
-            disabled={!canEdit || submitting || savingAll || reviewing}
+            disabled={!canEdit || entryLocked}
             leftIcon={<Send size={16} color={colors.white} />}
             onPress={() => void requestSubmit()}
             style={styles.footerButton}
@@ -1244,6 +1299,7 @@ export function TeacherMarksEntryScreen({
             setCorrectionError(null);
           }
         }}
+        onFieldChange={() => setCorrectionError(null)}
         onSubmit={(validated, reason) => void submitCorrection(validated, reason)}
       />
 

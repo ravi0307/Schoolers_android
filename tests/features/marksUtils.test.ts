@@ -673,6 +673,22 @@ describe('examination helpers', () => {
     expect(
       filterExaminationRows([fallbackRow], {status: 'published'}),
     ).toHaveLength(0);
+
+    // Year, period, and type are server-filtered; missing optional IDs must
+    // not drop rows that matched on the server.
+    const missingOptionalIds = {
+      ...first[0],
+      academic_year_id: null,
+      academic_period_id: null,
+      exam_type_id: null,
+    };
+    expect(
+      filterExaminationRows([missingOptionalIds], {
+        year_id: 2,
+        period_id: 5,
+        type_id: 7,
+      }),
+    ).toHaveLength(1);
   });
 });
 
@@ -875,6 +891,40 @@ describe('roster counters and distributions', () => {
       average: 50,
       highest: 60,
       lowest: 40,
+    });
+
+    const mixed = makeRoster({
+      max_marks: 100,
+      students: [
+        makeStudent({
+          student_id: 1,
+          assessment_status: 'present',
+          score: 80,
+          percentage: 80,
+        }),
+        makeStudent({
+          student_id: 2,
+          assessment_status: 'present',
+          score: 0,
+          percentage: null,
+        }),
+        makeStudent({
+          student_id: 3,
+          assessment_status: 'missing',
+          score: null,
+          percentage: null,
+        }),
+      ],
+    });
+    expect(
+      rosterCounters({
+        ...mixed,
+        summary: undefined,
+      } as unknown as SessionRoster),
+    ).toMatchObject({
+      average: 40,
+      highest: 80,
+      lowest: 0,
     });
   });
 
@@ -1169,11 +1219,17 @@ describe('entry validation and draft helpers', () => {
     expect(missingSubmitMessage(missing, 0)).toBe(
       'Asha Rao, Student #2 have no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
     );
+    expect(missingSubmitMessage([missing[0]], 1)).toBe(
+      'Asha Rao has no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
+    );
+    expect(missingSubmitMessage([], 1)).toBe(
+      '1 student has no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
+    );
     expect(missingSubmitMessage([], 3)).toBe(
       '3 students have no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
     );
     expect(reviewMissingNotice(1)).toBe(
-      '1 student still have no recorded entry. Missing marks are not treated as zero.',
+      '1 student still has no recorded entry. Missing marks are not treated as zero.',
     );
     expect(reviewMissingNotice(2)).toBe(
       '2 students still have no recorded entry. Missing marks are not treated as zero.',

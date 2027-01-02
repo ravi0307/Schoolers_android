@@ -643,6 +643,63 @@ describe('TeacherMarksEntryScreen', () => {
     expect(screen.getByTestId('marks-entry-score-1').props.value).toBe('66');
   });
 
+  it('retains a created mark ID when the roster refresh fails and updates on the next save', async () => {
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(makeExamsRead([makeExamination()]));
+    const roster = buildRoster([
+      makeStudent({student_id: 1, name: 'Asha Rao'}),
+    ]);
+    const rosterSpy = jest
+      .spyOn(marksApi, 'sessionRoster')
+      .mockResolvedValueOnce(roster)
+      .mockRejectedValueOnce(new Error('Roster refresh failed'))
+      .mockResolvedValue(roster);
+    const createSpy = jest
+      .spyOn(marksApi, 'createSessionMark')
+      .mockResolvedValue(
+        makeMarkResponse({mark_id: 41, student_id: 1, score: 72}),
+      );
+    const updateSpy = jest
+      .spyOn(marksApi, 'updateSessionMark')
+      .mockResolvedValue(
+        makeMarkResponse({mark_id: 41, student_id: 1, score: 80}),
+      );
+
+    const screen = await renderScreen();
+    expect(await screen.findByTestId('marks-entry-row-1')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByTestId('marks-entry-score-1'), '72');
+    await fireEvent.press(screen.getByTestId('marks-entry-save-1'));
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        session_id: 11,
+        student_id: 1,
+        subject_id: 4,
+        assessment_status: 'present',
+        score: 72,
+      });
+    });
+    await waitFor(() => {
+      expect(rosterSpy).toHaveBeenCalledTimes(2);
+    });
+    expect(
+      await within(screen.getByTestId('marks-entry-notice')).findByText(
+        'Draft saved',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByTestId('marks-entry-score-1'), '80');
+    await fireEvent.press(screen.getByTestId('marks-entry-save-1'));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(41, {
+        assessment_status: 'present',
+        score: 80,
+      });
+    });
+    expect(createSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('saves all drafts, blocks invalid rows and reports save-all failures', async () => {
     jest
       .spyOn(marksApi, 'teacherExaminations')
@@ -884,7 +941,7 @@ describe('TeacherMarksEntryScreen', () => {
     expect(sheet.getByTestId('review-marks-student-2')).toBeTruthy();
     expect(
       within(sheet.getByTestId('review-marks-missing')).getByText(
-        '1 student still have no recorded entry. Missing marks are not treated as zero.',
+        '1 student still has no recorded entry. Missing marks are not treated as zero.',
       ),
     ).toBeTruthy();
 
@@ -986,7 +1043,7 @@ describe('TeacherMarksEntryScreen', () => {
     expect(dialog.getByText('Students are still missing marks')).toBeTruthy();
     expect(
       dialog.getByText(
-        'Meera Iyer have no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
+        'Meera Iyer has no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.',
       ),
     ).toBeTruthy();
     await fireEvent.press(dialog.getByText('Cancel'));
@@ -1061,6 +1118,129 @@ describe('TeacherMarksEntryScreen', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByTestId('marks-entry-submit-dialog')).toBeNull();
+  });
+
+  it('requires a successful roster refresh before reviewing or submitting', async () => {
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(makeExamsRead([makeExamination()]));
+    const roster = buildRoster([
+      makeStudent({
+        student_id: 1,
+        mark_id: 31,
+        score: 80,
+        percentage: 80,
+        result_status: 'passed',
+      }),
+    ]);
+    let rosterCalls = 0;
+    jest.spyOn(marksApi, 'sessionRoster').mockImplementation(async () => {
+      rosterCalls += 1;
+      if (rosterCalls === 2 || rosterCalls === 4) {
+        throw new Error('Roster refresh failed');
+      }
+      return roster;
+    });
+    const submitSpy = jest
+      .spyOn(marksApi, 'submitSessionMarks')
+      .mockResolvedValue({submitted: 1, missing_student_ids: []});
+
+    const screen = await renderScreen();
+    expect(await screen.findByTestId('marks-entry-row-1')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('marks-entry-review'));
+    expect(
+      await within(screen.getByTestId('marks-entry-notice')).findByText(
+        'Could not refresh the roster before reviewing: Roster refresh failed',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('review-marks-sheet')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('marks-entry-review'));
+    expect(await screen.findByTestId('review-marks-sheet')).toBeTruthy();
+    await fireEvent.press(
+      within(screen.getByTestId('review-marks-sheet')).getByTestId(
+        'review-marks-close',
+      ),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('review-marks-sheet')).toBeNull();
+    });
+
+    await fireEvent.press(screen.getByTestId('marks-entry-submit'));
+    expect(
+      await within(screen.getByTestId('marks-entry-notice')).findByText(
+        'Could not refresh the roster before submitting: Roster refresh failed',
+      ),
+    ).toBeTruthy();
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('marks-entry-submit-dialog')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('marks-entry-submit'));
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(11);
+    });
+    expect(
+      await within(screen.getByTestId('marks-entry-notice')).findByText(
+        'Marks submitted for review',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('locks mark entry while a confirmed submission is pending', async () => {
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(makeExamsRead([makeExamination()]));
+    const roster = buildRoster([
+      makeStudent({
+        student_id: 1,
+        name: 'Asha Rao',
+        mark_id: 31,
+        score: 40,
+        percentage: 40,
+      }),
+      makeStudent({
+        student_id: 2,
+        admission_no: 'ADM002',
+        name: 'Meera Iyer',
+        assessment_status: 'missing',
+      }),
+    ]);
+    jest.spyOn(marksApi, 'sessionRoster').mockResolvedValue(roster);
+    const submitDeferred = deferred<{
+      submitted: number;
+      missing_student_ids: number[];
+    }>();
+    const submitSpy = jest
+      .spyOn(marksApi, 'submitSessionMarks')
+      .mockReturnValue(submitDeferred.promise);
+
+    const screen = await renderScreen();
+    expect(await screen.findByTestId('marks-entry-row-1')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('marks-entry-submit'));
+    const dialog = within(
+      await screen.findByTestId('marks-entry-submit-dialog'),
+    );
+    await fireEvent.press(dialog.getByText('Submit anyway'));
+
+    await waitFor(() => {
+      expect(submitSpy).toHaveBeenCalledWith(11);
+    });
+    expect(screen.getByTestId('marks-entry-score-1').props.editable).toBe(
+      false,
+    );
+    expect(
+      screen.getByTestId('marks-entry-status-1').props.accessibilityState
+        .disabled,
+    ).toBe(true);
+
+    submitDeferred.resolve({submitted: 1, missing_student_ids: [2]});
+    await waitFor(() => {
+      expect(screen.getByTestId('marks-entry-score-1').props.editable).toBe(
+        true,
+      );
+    });
   });
 
   it('validates correction requests, sends them and surfaces API errors', async () => {
@@ -1150,6 +1330,22 @@ describe('TeacherMarksEntryScreen', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByTestId('correction-form-sheet')).toBeTruthy();
+
+    const rejectedSheet = within(screen.getByTestId('correction-form-sheet'));
+    await fireEvent.changeText(
+      rejectedSheet.getByTestId('correction-reason'),
+      'Was absent on exam day',
+    );
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('correction-form-sheet')).queryByTestId(
+          'correction-form-error',
+        ),
+      ).toBeNull();
+    });
+    expect(
+      rejectedSheet.getByTestId('correction-reason').props.value,
+    ).toBe('Was absent on exam day');
 
     await fireEvent.press(
       within(screen.getByTestId('correction-form-sheet')).getByTestId(

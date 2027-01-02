@@ -28,6 +28,7 @@ export interface CorrectionFormSheetProps {
   saving?: boolean;
   error?: string | null;
   onClose: () => void;
+  onFieldChange?: () => void;
   onSubmit: (validated: EntryValidation, reason: string) => void;
 }
 
@@ -42,6 +43,7 @@ export function CorrectionFormSheet({
   saving = false,
   error,
   onClose,
+  onFieldChange,
   onSubmit,
 }: CorrectionFormSheetProps): React.JSX.Element {
   const {colors, radii, spacing, typography} = useTheme();
@@ -204,6 +206,7 @@ export function CorrectionFormSheet({
             onChange={next => {
               setStatus(next);
               setLocalError(null);
+              onFieldChange?.();
             }}
             disabled={saving}
           />
@@ -216,6 +219,7 @@ export function CorrectionFormSheet({
               onChangeText={next => {
                 setValue(next);
                 setLocalError(null);
+                onFieldChange?.();
               }}
               editable={!saving}
               keyboardType={gradeMode ? 'default' : 'number-pad'}
@@ -235,6 +239,7 @@ export function CorrectionFormSheet({
               onChangeText={next => {
                 setReason(next);
                 setLocalError(null);
+                onFieldChange?.();
               }}
               editable={!saving}
               multiline

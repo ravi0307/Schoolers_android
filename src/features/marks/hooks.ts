@@ -1,4 +1,8 @@
-import {useMutation, useQuery} from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import * as api from './api';
 import type {
   CreateMarkCorrectionRequestPayload,
@@ -10,6 +14,8 @@ import type {
 
 export const marksKeys = {
   all: () => ['marks'] as const,
+  teacherExaminationsPrefix: () =>
+    ['marks', 'teacher', 'examinations'] as const,
   teacherExaminations: (filters: TeacherExaminationFilters = {}) =>
     ['marks', 'teacher', 'examinations', filters] as const,
   roster: (sessionId: number | null) =>
@@ -120,18 +126,30 @@ export function useExamResultsHistory(
   });
 }
 
-// Mutations intentionally do not invalidate queries: the marks screens
-// explicitly refetch the roster and examinations after writes, mirroring the
-// web workflow so partial saves keep their draft reconciliation order.
+// Mark writes invalidate every teacher-examination query variant (filtered and
+// unfiltered) so the dashboard summary and session progress stay fresh. Roster
+// reconciliation remains under the entry screen's control so partial saves
+// keep their draft reconciliation order.
+
+function useInvalidateTeacherExaminations() {
+  const queryClient = useQueryClient();
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: marksKeys.teacherExaminationsPrefix(),
+    });
+}
 
 export function useCreateSessionMark() {
+  const invalidateExaminations = useInvalidateTeacherExaminations();
   return useMutation({
     mutationFn: (payload: CreateSessionMarkPayload) =>
       api.createSessionMark(payload),
+    onSuccess: invalidateExaminations,
   });
 }
 
 export function useUpdateSessionMark() {
+  const invalidateExaminations = useInvalidateTeacherExaminations();
   return useMutation({
     mutationFn: ({
       markId,
@@ -140,18 +158,29 @@ export function useUpdateSessionMark() {
       markId: number;
       payload: UpdateSessionMarkPayload;
     }) => api.updateSessionMark(markId, payload),
+    onSuccess: invalidateExaminations,
   });
 }
 
 export function useSubmitSessionMarks() {
+  const invalidateExaminations = useInvalidateTeacherExaminations();
   return useMutation({
     mutationFn: (sessionId: number) => api.submitSessionMarks(sessionId),
+    onSuccess: invalidateExaminations,
   });
 }
 
 export function useCreateMarkCorrectionRequest() {
+  const queryClient = useQueryClient();
+  const invalidateExaminations = useInvalidateTeacherExaminations();
   return useMutation({
     mutationFn: (payload: CreateMarkCorrectionRequestPayload) =>
       api.createMarkCorrectionRequest(payload),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({queryKey: marksKeys.corrections()}),
+        invalidateExaminations(),
+      ]);
+    },
   });
 }

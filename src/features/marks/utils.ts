@@ -503,24 +503,9 @@ export function filterExaminationRows(
     .trim()
     .toLocaleLowerCase();
   return asArray<ExaminationSessionRow>(rows).filter(row => {
-    if (
-      filters.year_id != null &&
-      !sameId(row.academic_year_id, filters.year_id)
-    ) {
-      return false;
-    }
-    if (
-      filters.period_id != null &&
-      !sameId(row.academic_period_id, filters.period_id)
-    ) {
-      return false;
-    }
-    if (
-      filters.type_id != null &&
-      !sameId(row.exam_type_id, filters.type_id)
-    ) {
-      return false;
-    }
+    // Year, period, and type are filtered by the server; their IDs are
+    // optional on the payload and must not cause server-matched rows to be
+    // dropped locally. Class and subject IDs are required on each session.
     if (
       filters.class_id != null &&
       !sameId(row.class_id, filters.class_id)
@@ -616,20 +601,19 @@ export function rosterCounters(
     .map(explicitResult)
     .filter((result): result is 'passed' | 'failed' => result !== null);
   const max = finite(roster?.max_marks);
-  let percentages = rows
-    .map(row => finite(row?.percentage))
+  const percentages = rows
+    .map(row => {
+      const provided = finite(row?.percentage);
+      if (provided !== null) {
+        return provided;
+      }
+      const score = finite(row?.score);
+      const rowMax = finite(row?.max_marks) ?? max;
+      return score !== null && rowMax !== null && rowMax > 0
+        ? (100 * score) / rowMax
+        : null;
+    })
     .filter((value): value is number => value !== null);
-  if (!percentages.length) {
-    percentages = rows
-      .map(row => {
-        const score = finite(row?.score);
-        const rowMax = finite(row?.max_marks) ?? max;
-        return score !== null && rowMax !== null && rowMax > 0
-          ? (100 * score) / rowMax
-          : null;
-      })
-      .filter((value): value is number => value !== null);
-  }
   const average = percentages.length
     ? round1(
         percentages.reduce((sum, value) => sum + value, 0) /
@@ -914,18 +898,21 @@ export function missingSubmitMessage(
   missingRows: RosterStudent[],
   summaryMissing?: number | null,
 ): string {
+  const count = missingRows.length || Number(summaryMissing ?? 0);
   const names = missingRows.length
     ? missingRows
         .map(row => row.name || `Student #${row.student_id}`)
         .join(', ')
-    : `${summaryMissing ?? 0} students`;
-  return `${names} have no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.`;
+    : `${count} student${count === 1 ? '' : 's'}`;
+  const verb = count === 1 ? 'has' : 'have';
+  return `${names} ${verb} no recorded entry. Missing marks are not treated as zero — set Absent or Exempt if they did not sit the exam, or submit anyway to leave them missing.`;
 }
 
 export function reviewMissingNotice(missingCount: number): string {
+  const verb = missingCount === 1 ? 'has' : 'have';
   return `${missingCount} student${
     missingCount === 1 ? '' : 's'
-  } still have no recorded entry. Missing marks are not treated as zero.`;
+  } still ${verb} no recorded entry. Missing marks are not treated as zero.`;
 }
 
 export function serverEntryValue(

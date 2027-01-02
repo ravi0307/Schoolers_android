@@ -348,7 +348,10 @@ async function renderScreen(
   navigation: {navigate: jest.Mock} = {navigate: jest.fn()},
 ) {
   const queryClient = new QueryClient({
-    defaultOptions: {queries: {retry: false}, mutations: {retry: false}},
+    defaultOptions: {
+      queries: {retry: false, gcTime: 0},
+      mutations: {retry: false},
+    },
   });
   clients.push(queryClient);
   const utils = await render(
@@ -611,6 +614,265 @@ describe('TeacherMarksDashboardScreen', () => {
     expect(await screen.findByTestId('marks-corrections-panel')).toBeTruthy();
   });
 
+  it('offers roster access for published sessions on rows and exam details while keeping View Results', async () => {
+    mockLookups();
+    mockResultsDefaults();
+    const published = makeExamination({
+      exam_id: 102,
+      name: 'Final',
+      status: 'published',
+      sessions: [
+        {
+          ...makeExamination().sessions[0],
+          session_id: 203,
+          workflow_status: 'published',
+          can_enter: false,
+        },
+      ],
+    });
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(
+        makeExaminationsRead({examinations: [published]}),
+      );
+    jest.spyOn(marksApi, 'listMarkCorrectionRequests').mockResolvedValue([]);
+
+    const navigation = {navigate: jest.fn()};
+    const screen = await renderScreen(navigation);
+    expect(await screen.findByTestId('marks-session-row-203')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('marks-session-action-203')).getByText(
+        'View Results',
+      ),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('marks-session-roster-203'));
+    expect(navigation.navigate).toHaveBeenLastCalledWith('TeacherMarksEntry', {
+      sessionId: 203,
+    });
+
+    await fireEvent.press(screen.getByTestId('marks-session-more-203'));
+    let sheet = within(await screen.findByTestId('exam-details-sheet'));
+    await fireEvent.press(sheet.getByTestId('exam-details-roster-203'));
+    expect(navigation.navigate).toHaveBeenLastCalledWith('TeacherMarksEntry', {
+      sessionId: 203,
+    });
+    expect(navigation.navigate).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(screen.queryByTestId('exam-details-sheet')).toBeNull();
+    });
+
+    await fireEvent.press(screen.getByTestId('marks-session-more-203'));
+    sheet = within(await screen.findByTestId('exam-details-sheet'));
+    await fireEvent.press(sheet.getByTestId('exam-details-action-203'));
+    expect(await screen.findByTestId('marks-results-panel')).toBeTruthy();
+    expect(navigation.navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows correction history refresh failures in the sheet and clears them on retry', async () => {
+    mockLookups();
+    mockResultsDefaults();
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(
+        makeExaminationsRead({
+          examinations: [],
+          summary: {
+            ...makeExaminationsRead().summary,
+            total_examinations: 0,
+          },
+        }),
+      );
+    const request = makeCorrection();
+    const listSpy = jest
+      .spyOn(marksApi, 'listMarkCorrectionRequests')
+      .mockResolvedValueOnce([request])
+      .mockRejectedValueOnce(new Error('Refresh down'))
+      .mockResolvedValueOnce([
+        {...request, student_name: 'Asha Rao Updated'},
+      ]);
+
+    const screen = await renderScreen();
+    await fireEvent.press(screen.getByTestId('teacher-marks-tab-corrections'));
+    expect(await screen.findByTestId('marks-correction-row-21')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('marks-correction-view-21'));
+    let sheet = within(await screen.findByTestId('correction-request-sheet'));
+    await fireEvent.press(sheet.getByTestId('correction-request-refresh'));
+    expect(
+      await screen.findByTestId('correction-request-refresh-error'),
+    ).toBeTruthy();
+    expect(
+      await within(screen.getByTestId('correction-request-sheet')).findByText(
+        'Could not refresh correction request: Refresh down',
+      ),
+    ).toBeTruthy();
+    sheet = within(screen.getByTestId('correction-request-sheet'));
+    expect(sheet.getByTestId('correction-request-student').props.children).toBe(
+      'Asha Rao',
+    );
+
+    await fireEvent.press(sheet.getByTestId('correction-request-refresh'));
+    await waitFor(() => {
+      expect(
+        within(screen.getByTestId('correction-request-sheet')).getByText(
+          'Asha Rao Updated',
+        ),
+      ).toBeTruthy();
+    });
+    expect(
+      within(screen.getByTestId('correction-request-sheet')).queryByTestId(
+        'correction-request-refresh-error',
+      ),
+    ).toBeNull();
+    expect(listSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it('preserves a selected published exam while the unfiltered list is still loading', async () => {
+    mockLookups();
+    mockResultsDefaults();
+    const first = makeExamination({
+      exam_id: 101,
+      name: 'Midterm',
+      status: 'published',
+      sessions: [
+        {
+          ...makeExamination().sessions[0],
+          session_id: 201,
+          workflow_status: 'published',
+          can_enter: false,
+        },
+      ],
+    });
+    const second = makeExamination({
+      exam_id: 102,
+      name: 'Final',
+      status: 'published',
+      sessions: [
+        {
+          ...makeExamination().sessions[0],
+          session_id: 202,
+          workflow_status: 'published',
+          can_enter: false,
+        },
+      ],
+    });
+    const payload = makeExaminationsRead({examinations: [first, second]});
+    const unfiltered = deferred<TeacherExaminationsRead>();
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockImplementation(filters =>
+        Object.keys(filters ?? {}).length > 0
+          ? Promise.resolve(payload)
+          : unfiltered.promise,
+      );
+    jest.spyOn(marksApi, 'listMarkCorrectionRequests').mockResolvedValue([]);
+    jest
+      .spyOn(marksApi, 'examResultsListing')
+      .mockImplementation(async examId =>
+        examId === 102
+          ? makeListing([
+              makeStudentResult({
+                student_id: 2,
+                name: 'Rahul Shah',
+                admission_no: 'ADM002',
+              }),
+            ])
+          : makeListing([makeStudentResult()]),
+      );
+
+    const screen = await renderScreen();
+    await chooseDropdown(screen, 'marks-class-filter', 'Grade 5 - A');
+    expect(await screen.findByTestId('marks-session-row-202')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('marks-session-action-202'));
+    unfiltered.resolve(payload);
+
+    expect(await screen.findByTestId('marks-result-row-2')).toBeTruthy();
+    expect(screen.queryByTestId('marks-result-row-1')).toBeNull();
+    expect(
+      screen.getByTestId('marks-results-exam').props.accessibilityValue.text,
+    ).toBe('Final');
+    expect(marksApi.examResultsListing).toHaveBeenCalledWith(
+      102,
+      expect.objectContaining({result_status: 'published'}),
+    );
+  });
+
+  it('switches the selected results exam when another published session action is pressed', async () => {
+    mockLookups();
+    mockResultsDefaults();
+    const first = makeExamination({
+      exam_id: 101,
+      name: 'Midterm',
+      status: 'published',
+      sessions: [
+        {
+          ...makeExamination().sessions[0],
+          session_id: 201,
+          workflow_status: 'published',
+          can_enter: false,
+        },
+      ],
+    });
+    const second = makeExamination({
+      exam_id: 102,
+      name: 'Final',
+      status: 'published',
+      sessions: [
+        {
+          ...makeExamination().sessions[0],
+          session_id: 202,
+          workflow_status: 'published',
+          can_enter: false,
+        },
+      ],
+    });
+    jest
+      .spyOn(marksApi, 'teacherExaminations')
+      .mockResolvedValue(
+        makeExaminationsRead({examinations: [first, second]}),
+      );
+    jest.spyOn(marksApi, 'listMarkCorrectionRequests').mockResolvedValue([]);
+    const listingSpy = jest
+      .spyOn(marksApi, 'examResultsListing')
+      .mockImplementation(async examId =>
+        examId === 102
+          ? makeListing([
+              makeStudentResult({
+                student_id: 2,
+                name: 'Rahul Shah',
+                admission_no: 'ADM002',
+              }),
+            ])
+          : makeListing([makeStudentResult()]),
+      );
+
+    const screen = await renderScreen();
+    await fireEvent.press(screen.getByTestId('teacher-marks-tab-results'));
+    expect(await screen.findByTestId('marks-result-row-1')).toBeTruthy();
+    expect(
+      screen.getByTestId('marks-results-exam').props.accessibilityValue.text,
+    ).toBe('Midterm');
+    expect(listingSpy).toHaveBeenCalledWith(
+      101,
+      expect.objectContaining({result_status: 'published'}),
+    );
+
+    await fireEvent.press(screen.getByTestId('teacher-marks-tab-overview'));
+    await fireEvent.press(screen.getByTestId('marks-session-action-202'));
+
+    expect(await screen.findByTestId('marks-result-row-2')).toBeTruthy();
+    expect(screen.queryByTestId('marks-result-row-1')).toBeNull();
+    expect(
+      screen.getByTestId('marks-results-exam').props.accessibilityValue.text,
+    ).toBe('Final');
+    expect(listingSpy).toHaveBeenCalledWith(
+      102,
+      expect.objectContaining({result_status: 'published'}),
+    );
+  });
+
   it('filters examinations via the server query and local search, then resets', async () => {
     mockLookups();
     mockResultsDefaults();
@@ -645,6 +907,9 @@ describe('TeacherMarksDashboardScreen', () => {
     await chooseDropdown(screen, 'marks-class-filter', 'Grade 5 - A');
     await waitFor(() => {
       expect(examsSpy).toHaveBeenCalledWith({class_id: 3});
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('marks-exams-loading')).toBeNull();
     });
     expect(screen.getByTestId('marks-session-row-201')).toBeTruthy();
     expect(screen.queryByTestId('marks-session-row-202')).toBeNull();

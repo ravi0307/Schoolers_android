@@ -26,6 +26,7 @@ export interface CorrectionRequestSheetProps {
   visible: boolean;
   request: MarkCorrectionRequest | null;
   refreshing?: boolean;
+  refreshError?: string | null;
   onClose: () => void;
   onViewFullHistory?: () => void;
 }
@@ -34,6 +35,7 @@ export function CorrectionRequestSheet({
   visible,
   request,
   refreshing = false,
+  refreshError = null,
   onClose,
   onViewFullHistory,
 }: CorrectionRequestSheetProps): React.JSX.Element {
@@ -406,6 +408,14 @@ export function CorrectionRequestSheet({
             tone="info"
             message={MARKS_CORRECTION_READ_ONLY_NOTE}
           />
+
+          {refreshError ? (
+            <FormBanner
+              testID="correction-request-refresh-error"
+              tone="error"
+              message={refreshError}
+            />
+          ) : null}
 
           <SchoolersButton
             testID="correction-request-refresh"

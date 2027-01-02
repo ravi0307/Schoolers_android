@@ -207,6 +207,9 @@ export function TeacherMarksDashboardScreen({
   const [detailRequest, setDetailRequest] =
     useState<MarkCorrectionRequest | null>(null);
   const [refreshingRequest, setRefreshingRequest] = useState(false);
+  const [correctionRefreshError, setCorrectionRefreshError] = useState<
+    string | null
+  >(null);
   const [resultsExamId, setResultsExamId] = useState('');
   const [resultClass, setResultClass] = useState('');
   const [resultSubject, setResultSubject] = useState('');
@@ -334,6 +337,9 @@ export function TeacherMarksDashboardScreen({
     : null;
 
   useEffect(() => {
+    if (allExamsQuery.data === undefined) {
+      return;
+    }
     if (!accessibleExams.length) {
       setResultsExamId('');
       return;
@@ -342,7 +348,7 @@ export function TeacherMarksDashboardScreen({
     if (next !== resultsExamId) {
       setResultsExamId(next);
     }
-  }, [accessibleExams, resultsExamId]);
+  }, [allExamsQuery.data, accessibleExams, resultsExamId]);
 
   useEffect(() => {
     setStudent(null);
@@ -447,6 +453,11 @@ export function TeacherMarksDashboardScreen({
     navigation?.navigate('TeacherMarksEntry', {sessionId: row.session_id});
   };
 
+  const openRoster = (row: {session_id: number}) => {
+    setDetailExam(null);
+    navigation?.navigate('TeacherMarksEntry', {sessionId: row.session_id});
+  };
+
   const openExamDetails = (row: ExaminationSessionRow) => {
     setDetailExam(examDetailsForSession(examsQuery.data, row));
   };
@@ -454,8 +465,17 @@ export function TeacherMarksDashboardScreen({
   const refreshCorrectionHistory = async () => {
     const requestedId = detailRequest?.request_id;
     setRefreshingRequest(true);
+    setCorrectionRefreshError(null);
     try {
       const result = await correctionsQuery.refetch();
+      if (result.error) {
+        setCorrectionRefreshError(
+          `Could not refresh correction request: ${apiErrorMessage(
+            result.error,
+          )}`,
+        );
+        return;
+      }
       const rows = Array.isArray(result.data) ? result.data : [];
       const updated = rows.find(item =>
         sameId(item?.request_id, requestedId),
@@ -468,8 +488,10 @@ export function TeacherMarksDashboardScreen({
           ? updated
           : current,
       );
-    } catch {
-      // The list's error notice already surfaces the failure.
+    } catch (error) {
+      setCorrectionRefreshError(
+        `Could not refresh correction request: ${apiErrorMessage(error)}`,
+      );
     } finally {
       setRefreshingRequest(false);
     }
@@ -707,6 +729,20 @@ export function TeacherMarksDashboardScreen({
                       openSession(row);
                     }}
                   />
+                  {action === 'View Results' ? (
+                    <SchoolersButton
+                      testID={`marks-session-roster-${row.session_id}`}
+                      label="View Roster"
+                      variant="ghost"
+                      size="compact"
+                      onPress={() => {
+                        if (compact) {
+                          setDetailExam(null);
+                        }
+                        openRoster(row);
+                      }}
+                    />
+                  ) : null}
                   {!compact ? (
                     <SchoolersButton
                       testID={`marks-session-more-${row.session_id}`}
@@ -976,7 +1012,10 @@ export function TeacherMarksDashboardScreen({
                       variant="outline"
                       size="compact"
                       leftIcon={<Eye size={14} color={colors.primary} />}
-                      onPress={() => setDetailRequest(request)}
+                      onPress={() => {
+                        setCorrectionRefreshError(null);
+                        setDetailRequest(request);
+                      }}
                       style={styles.alignStart}
                     />
                   </View>
@@ -1462,6 +1501,9 @@ export function TeacherMarksDashboardScreen({
           setDetailExam(null);
           openSession(session);
         }}
+        onOpenRoster={session => {
+          openRoster(session);
+        }}
         onViewCorrections={() => {
           setDetailExam(null);
           setActiveTab('corrections');
@@ -1472,7 +1514,11 @@ export function TeacherMarksDashboardScreen({
         visible={detailRequest != null}
         request={detailRequest}
         refreshing={refreshingRequest}
-        onClose={() => setDetailRequest(null)}
+        refreshError={correctionRefreshError}
+        onClose={() => {
+          setDetailRequest(null);
+          setCorrectionRefreshError(null);
+        }}
         onViewFullHistory={() => void refreshCorrectionHistory()}
       />
 

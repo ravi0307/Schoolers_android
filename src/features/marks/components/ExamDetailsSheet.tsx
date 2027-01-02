@@ -24,6 +24,7 @@ export interface ExamDetailsSheetProps {
   exam: ExamDetails | null;
   onClose: () => void;
   onAction: (session: DetailSession) => void;
+  onOpenRoster?: (session: DetailSession) => void;
   onViewCorrections?: () => void;
 }
 
@@ -32,6 +33,7 @@ export function ExamDetailsSheet({
   exam,
   onClose,
   onAction,
+  onOpenRoster,
   onViewCorrections,
 }: ExamDetailsSheetProps): React.JSX.Element {
   const {colors, radii, spacing, typography} = useTheme();
@@ -202,6 +204,15 @@ export function ExamDetailsSheet({
                       size="compact"
                       onPress={() => onAction(session)}
                     />
+                    {action === 'View Results' && onOpenRoster ? (
+                      <SchoolersButton
+                        testID={`exam-details-roster-${session.session_id}`}
+                        label="View Roster"
+                        variant="ghost"
+                        size="compact"
+                        onPress={() => onOpenRoster(session)}
+                      />
+                    ) : null}
                     {pending && onViewCorrections ? (
                       <SchoolersButton
                         testID={`exam-details-corrections-${session.session_id}`}
